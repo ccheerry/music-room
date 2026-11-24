@@ -6,6 +6,7 @@ import {
 	PREVIEW_SEC,
 } from '@music-room/shared';
 import type { PrismaClient } from '../../db.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 import { listFull, QUEUE_CAP } from '../../lib/limits.js';
 import { httpError } from '../../plugins/errors.js';
 import { isUniqueViolation } from '../auth/service.js';
@@ -24,6 +25,13 @@ type QueueDeps = {
 	realtime: Realtime;
 	previewMs?: number;
 };
+
+// Queue rank: votes desc, then oldest suggestion first.
+export const QUEUE_ORDER: Prisma.EventTrackOrderByWithRelationInput[] = [
+	{ votes: { _count: 'desc' } },
+	{ createdAt: 'asc' },
+	{ id: 'asc' },
+];
 
 export function createEventQueue({
 	prisma,
@@ -47,7 +55,7 @@ export function createEventQueue({
 						suggestedBy: summary,
 						_count: { select: { votes: true } },
 					},
-					orderBy: [{ votes: { _count: 'desc' } }, { createdAt: 'asc' }, { id: 'asc' }],
+					orderBy: QUEUE_ORDER,
 				}),
 			],
 			{ isolationLevel: 'RepeatableRead' },
@@ -139,7 +147,7 @@ export function createEventQueue({
 			if (count === 0) return undefined;
 			const top = await tx.eventTrack.findFirst({
 				where: { eventId, playedAt: null },
-				orderBy: [{ votes: { _count: 'desc' } }, { createdAt: 'asc' }, { id: 'asc' }],
+				orderBy: QUEUE_ORDER,
 				select: { id: true, trackId: true },
 			});
 			await tx.event.update({

@@ -16,8 +16,10 @@ import type { Event, Prisma } from '../../generated/prisma/client.js';
 import { httpError } from '../../plugins/errors.js';
 import { isUniqueViolation } from '../auth/service.js';
 import { canSkip, isInvited, loadOwned, loadVisible, voteRefusal } from './access.js';
+import { QUEUE_ORDER } from './queue.js';
 
 const owner = { select: { id: true, displayName: true } } as const;
+const cover = { track: { select: { coverUrl: true } } } as const;
 type EventWithOwner = Event & { owner: UserSummary };
 
 const zoneOf = (e: Event): VoteZone | null =>
@@ -84,13 +86,33 @@ export function createEventsService({
 		};
 		const rows = await prisma.event.findMany({
 			where: { ...scoped[scope], ...(q && { name: { contains: q, mode: 'insensitive' } }) },
-			include: { owner, invites: { where: { userId }, select: { userId: true } } },
+			include: {
+				owner,
+				invites: { where: { userId }, select: { userId: true } },
+				entries: {
+					where: { playedAt: null },
+					orderBy: QUEUE_ORDER,
+					take: 1,
+					select: cover,
+				},
+			},
 			orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
 			skip: offset,
 			take: limit + 1,
 		});
+		const items = rows.slice(0, limit);
+		const playing = await prisma.eventTrack.findMany({
+			where: { id: { in: items.flatMap((e) => e.currentEntryId ?? []) } },
+			select: { id: true, ...cover },
+		});
+		const playingCover = new Map(playing.map((p) => [p.id, p.track.coverUrl]));
 		return {
-			items: rows.slice(0, limit).map((e) => summary(e, userId, e.invites.length > 0)),
+			items: items.map((e) => ({
+				...summary(e, userId, e.invites.length > 0),
+				coverUrl:
+					(e.currentEntryId && playingCover.get(e.currentEntryId)) ||
+					(e.entries[0]?.track.coverUrl ?? null),
+			})),
 			hasMore: rows.length > limit,
 		};
 	}

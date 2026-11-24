@@ -164,4 +164,26 @@ describe('GET /events', () => {
 		expect(await ids(owner, 'discover')).toEqual([]);
 		expect(await ids(owner, 'mine')).toHaveLength(2);
 	});
+
+	it('leads each event with the playing cover, else the top of the queue', async () => {
+		const name = `Cover ${crypto.randomUUID().slice(0, 6)}`;
+		const id = await createEvent({ name });
+		const cover = async () =>
+			(await call(t, 'GET', `/events?scope=mine&q=${encodeURIComponent(name)}`, owner)).json()
+				.items[0].coverUrl;
+
+		expect(await cover()).toBeNull();
+		// The first suggestion starts playing; a second vote ranks 7003 first in the queue.
+		await suggest(owner, id, { deezerId: 7001 });
+		await suggest(owner, id, { deezerId: 7002 });
+		await suggest(owner, id, { deezerId: 7003 });
+		await suggest(invited, id, { deezerId: 7003 });
+		expect(await cover()).toBe('https://cdn.deezer.test/cover/7001.jpg');
+
+		await t.prisma.event.update({
+			where: { id },
+			data: { currentEntryId: null, currentStartedAt: null },
+		});
+		expect(await cover()).toBe('https://cdn.deezer.test/cover/7003.jpg');
+	});
 });

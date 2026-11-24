@@ -59,13 +59,24 @@ export function createPlaylistsService({
 		};
 		const rows = await prisma.playlist.findMany({
 			where: { ...scoped[scope], ...(q && { name: { contains: q, mode: 'insensitive' } }) },
-			include: { owner, members: { where: { userId }, select: { userId: true } } },
+			include: {
+				owner,
+				members: { where: { userId }, select: { userId: true } },
+				entries: {
+					orderBy: { position: 'asc' },
+					take: 1,
+					select: { track: { select: { coverUrl: true } } },
+				},
+			},
 			orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
 			skip: offset,
 			take: limit + 1,
 		});
 		return {
-			items: rows.slice(0, limit).map((p) => summary(p, userId, p.members.length > 0)),
+			items: rows.slice(0, limit).map((p) => ({
+				...summary(p, userId, p.members.length > 0),
+				coverUrl: p.entries[0]?.track.coverUrl ?? null,
+			})),
 			hasMore: rows.length > limit,
 		};
 	}

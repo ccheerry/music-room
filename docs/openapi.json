@@ -5093,6 +5093,11 @@
 													},
 													"invited": {
 														"type": "boolean"
+													},
+													"coverUrl": {
+														"nullable": true,
+														"type": "string",
+														"format": "uri"
 													}
 												},
 												"required": [
@@ -5102,7 +5107,8 @@
 													"visibility",
 													"voteLicense",
 													"isOwner",
-													"invited"
+													"invited",
+													"coverUrl"
 												],
 												"additionalProperties": false
 											}
@@ -5128,7 +5134,8 @@
 												"visibility": "PRIVATE",
 												"voteLicense": "INVITED",
 												"isOwner": false,
-												"invited": true
+												"invited": true,
+												"coverUrl": "https://cdn-images.dzcdn.net/images/cover/discovery/250x250.jpg"
 											}
 										],
 										"hasMore": false
@@ -10109,6 +10116,11 @@
 													},
 													"member": {
 														"type": "boolean"
+													},
+													"coverUrl": {
+														"nullable": true,
+														"type": "string",
+														"format": "uri"
 													}
 												},
 												"required": [
@@ -10118,7 +10130,8 @@
 													"visibility",
 													"editLicense",
 													"isOwner",
-													"member"
+													"member",
+													"coverUrl"
 												],
 												"additionalProperties": false
 											}
@@ -10144,7 +10157,8 @@
 												"visibility": "PUBLIC",
 												"editLicense": "INVITED",
 												"isOwner": false,
-												"member": true
+												"member": true,
+												"coverUrl": "https://cdn-images.dzcdn.net/images/cover/discovery/250x250.jpg"
 											}
 										],
 										"hasMore": false

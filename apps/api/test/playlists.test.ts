@@ -106,3 +106,22 @@ describe('management', () => {
 		expect(await ids(owner, 'public')).toEqual([]);
 	});
 });
+
+describe('GET /playlists', () => {
+	it('leads each playlist with the cover of its first track', async () => {
+		const name = `Cover ${crypto.randomUUID().slice(0, 6)}`;
+		const id = await createPlaylist({ name });
+		const cover = async () =>
+			(
+				await call(t, 'GET', `/playlists?scope=mine&q=${encodeURIComponent(name)}`, owner)
+			).json().items[0].coverUrl;
+
+		expect(await cover()).toBeNull();
+		await call(t, 'POST', `/playlists/${id}/entries`, owner, { deezerId: 8001 });
+		await call(t, 'POST', `/playlists/${id}/entries`, owner, {
+			deezerId: 8002,
+			afterEntryId: null,
+		});
+		expect(await cover()).toBe('https://cdn.deezer.test/cover/8002.jpg');
+	});
+});
