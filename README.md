@@ -69,7 +69,10 @@ address can be changed from its settings.
 | **realtime** | Rooms | One room per event, playlist, device and user; every state message carries a `version` |
 | **logs** | Action log | Every REST call and socket command stored with user, platform, device, app version |
 | **security** | Hardening | Rate limits, login backoff, helmet, CORS, zod on every input, authorization audit test |
+| **events / playlists** | List covers | Each event leads with the cover of the track playing (or the next one), each playlist with its first track's |
 | **mobile** | Remote control | Expo Router screens, TanStack Query cache patched by socket events |
+| **mobile** | Design | One language on Android and iOS: system type, one violet accent, native icons through `expo-symbols`, light and dark |
+| **mobile** | Tablets | A navigation rail replaces the tab bar from 600 dp, content in a centred column |
 | **mobile** | Settings | Back-end URL editable and tested from the app |
 | **loadtest** | Ramp-up | Artillery scenarios mixing HTTP and Socket.IO for the three services |
 
@@ -94,6 +97,10 @@ captured mails on `http://localhost:8025`. The same contract is in
 [`docs/SECURITY.md`](docs/SECURITY.md).
 
 `make install up` alone also works: the API container applies the migrations when it starts.
+
+Open the app with Expo Go (`make mobile`, scan the QR code), with the development build
+(`make mobile-android` once, then `make mobile-dev`), or in a browser preview by pressing `w`
+in a running Expo server.
 
 ### A vote, end to end
 
@@ -248,10 +255,12 @@ music-room/
 │   │
 │   └── mobile/
 │       ├── app/                          # Expo Router screens
+│       ├── assets/images/                # App icon, splash, brand mark (SVG sources)
 │       ├── src/
 │       │   ├── api/                      # HTTP client, refresh, device headers
 │       │   ├── features/                 # social, profile, catalog, player, events, playlists, devices
 │       │   ├── realtime/                 # socket connection, useRoom, cache patching
+│       │   ├── constants/                # theme: palette, type scale, spacing
 │       │   ├── hooks/                    # theme, debounce
 │       │   ├── stores/                   # session, settings
 │       │   └── components/               # Shared UI

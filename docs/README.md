@@ -98,17 +98,23 @@ Social login is optional: while the server variables are empty, `/auth/google` a
 
 The backend address used by the app can be changed at runtime from its **Settings** screen, which also tests the connection. A phone on the same network reaches the API through the machine's LAN IP (`http://<lan-ip>:3000`); `localhost` only works on an emulator or in the browser.
 
-To open the app: run `make dev` (or `make mobile` when the API runs in Docker) and scan the QR code with Expo Go, or press `a` for an Android emulator.
+To open the app:
+
+- **Expo Go**: run `make dev` (or `make mobile` when the API runs in Docker) and scan the QR code with Expo Go, or press `a` for an Android emulator.
+- **Development build** (needed for social login): install it once (see below), then run `make mobile-dev` and press `a`, or scan its QR code with the phone's camera. Over USB, `adb reverse tcp:3000 tcp:3000` lets the app reach the API on `localhost`; over Wi-Fi, set the machine's LAN IP in **Settings**.
+- **Browser preview**: `npm -w @music-room/mobile run web` (with the `.env` values loaded, as the Make targets do), or press `w` in a running Expo server, then open `http://localhost:8081`. It is a development preview of the same code, with the limitations listed at the end of this file.
 
 `make seed` creates four verified accounts, all with the password `musicroom1`: `alice@musicroom.local`, `bob@musicroom.local`, `carol@musicroom.local` and `dave@musicroom.local`. Alice is friends with Bob and Carol, Dave has a pending request to Alice. Alice owns the event "Friday party" (Bob invited) and the playlist "Road trip" (Bob is a member, only members edit).
 
 ### The app
 
+The app follows one design language on Android and iOS: platform system type on a fixed scale, a near-black or white ground that follows the system appearance, one violet accent kept for what can be pressed, the user's own marks (their vote, their avatar) and live progress, and native icons (SF Symbols on iOS, Material Symbols on Android and web, through `expo-symbols`). Each tab has a large title with its actions (new event or playlist, settings). On windows at least 600 dp wide (tablets) a navigation rail replaces the tab bar, the mini player becomes a full-width bar and the content is a centred column.
+
 The app has five tabs:
 
-- **Events** (Music Track Vote): discover, invited and own events; create one, suggest tracks, vote, follow the ranked queue live. A location event is placed by tapping a map (or from the phone's position) with its radius drawn around it. The owner's phone plays the current track; the server advances to the most voted track when a preview ends.
-- **Playlists** (Music Playlist Editor): own, shared and public playlists; add tracks, drag them to reorder (handle on the right) and swipe left to remove, while others do the same; screen readers get "move up", "move down" and "remove" actions; "Play in order" plays the playlist on this phone.
-- **Search**: Deezer search; tapping a result plays its 30 second preview in the mini player, which stays visible above the tabs.
+- **Events** (Music Track Vote): discover, invited and own events, each led by the cover of the track playing (or of the next one); create one, suggest tracks, vote, follow the ranked queue live. A location event is placed by tapping a map (or from the phone's position) with its radius drawn around it. The owner's phone plays the current track; the server advances to the most voted track when a preview ends.
+- **Playlists** (Music Playlist Editor): own, shared and public playlists, each led by the cover of its first track; tracks are numbered with their duration; add tracks, drag them to reorder (handle on the right) and swipe left to remove, while others do the same; screen readers get "move up", "move down" and "remove" actions; "Play in order" plays the playlist on this phone.
+- **Search**: Deezer search; tapping a result plays its 30 second preview in the mini player, which floats above the tabs.
 - **Control** (Music Control Delegation): devices this user may control, with a remote (play, pause, next, previous, volume) for each.
 - **Profile**: the three profile tiers and music preferences, plus friends, devices and their grants, linked accounts, password and log out.
 
@@ -142,7 +148,7 @@ Registering the build with the providers:
 | Facebook | Meta for Developers, app with Facebook Login, *Settings → Basic → Add platform* | Android: package `com.ccheerry.musicroom`, class `com.ccheerry.musicroom.MainActivity`, key hash `Xo8WBi6jzSxKDVR4drqm84yr9iU=`. iOS: bundle id `com.ccheerry.musicroom` |
 | Google Maps (optional) | Google Cloud console, enable *Maps SDK for Android*, create an API key restricted to the Android app | Same package and SHA-1 |
 
-The three Google client ids go in `GOOGLE_CLIENT_IDS` (API) and in the matching `EXPO_PUBLIC_GOOGLE_*_CLIENT_ID` (app); the Facebook app id in `FACEBOOK_APP_ID` and `EXPO_PUBLIC_FACEBOOK_APP_ID`, the secret only in `FACEBOOK_APP_SECRET`. Rebuild the app after changing an `EXPO_PUBLIC_` value that ends up in the native config (Facebook id, maps key).
+The three Google client ids go in `GOOGLE_CLIENT_IDS` (API) and in the matching `EXPO_PUBLIC_GOOGLE_*_CLIENT_ID` (app); the Facebook app id in `FACEBOOK_APP_ID` and `EXPO_PUBLIC_FACEBOOK_APP_ID`, the secret only in `FACEBOOK_APP_SECRET`. Rebuild the app after changing an `EXPO_PUBLIC_` value that ends up in the native config (Facebook id, maps key), or the app icon and splash (`apps/mobile/assets/images`, generated from the SVG sources there). For the browser preview, Google sign-in also needs `http://localhost:8081` in the Web client's authorised JavaScript origins and redirect URIs.
 
 ### Make targets
 
@@ -222,7 +228,9 @@ apps/
     test/              integration, socket and concurrency tests
   mobile/
     app/               Expo Router screens
-    src/               api client, features, realtime, hooks, stores, components
+    assets/images/     app icon, splash and brand mark (SVG sources and their PNGs)
+    src/               api client, features, realtime, hooks, stores, components,
+                       constants (theme: palette, type scale, spacing)
     test/              component and unit tests
     .maestro/          end-to-end flows
 packages/
@@ -249,6 +257,7 @@ Details are in `docs/SECURITY.md`.
 ## Known limitations
 
 - The web build has no map: a location event is placed at the browser's current position.
+- The web build keeps the refresh token in `localStorage`: browsers have no secure store.
 - Location checks trust the coordinates sent by the phone, which can be spoofed.
 - Rate limits, login backoff and catalog caches are kept in memory, per API instance.
 - Event playback timers and broadcast coalescing live in the API process; running several API instances needs a shared adapter (see the load test report).
