@@ -84,7 +84,9 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
 	return (
 		<>
 			<View style={styles.group}>
-				<ThemedText type="smallBold">Name</ThemedText>
+				<ThemedText type="smallBold" themeColor="textSecondary">
+					Name
+				</ThemedText>
 				<Input
 					accessibilityLabel="Event name"
 					value={name}
@@ -121,14 +123,18 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
 						/>
 					)}
 					<Button label="Use my current position" variant="secondary" onPress={locate} />
-					<ThemedText type="smallBold">Radius (metres)</ThemedText>
+					<ThemedText type="smallBold" themeColor="textSecondary">
+						Radius (metres)
+					</ThemedText>
 					<Input
 						accessibilityLabel="Radius in metres"
 						value={radius}
 						onChangeText={setRadius}
 						inputMode="numeric"
 					/>
-					<ThemedText type="smallBold">Voting open for (hours)</ThemedText>
+					<ThemedText type="smallBold" themeColor="textSecondary">
+						Voting open for (hours)
+					</ThemedText>
 					<Input
 						accessibilityLabel="Voting hours"
 						value={hours}

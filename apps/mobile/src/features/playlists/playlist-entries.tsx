@@ -5,11 +5,13 @@ import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import {
 	NestedReorderableList,
 	type ReorderableListReorderEvent,
+	useIsActive,
 	useReorderableDrag,
 } from 'react-native-reorderable-list';
 
+import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing } from '@/constants/theme';
+import { Radius, Spacing, tabular } from '@/constants/theme';
 import { TrackRow } from '@/features/catalog/track-row';
 import { afterForDown, afterForDrop, afterForUp } from '@/features/playlists/apply-op';
 import { useTheme } from '@/hooks/use-theme';
@@ -35,6 +37,7 @@ function RemoveAction({ onPress }: { onPress: () => void }) {
 			onPress={onPress}
 			style={[styles.remove, { backgroundColor: theme.danger }]}
 		>
+			<Icon name="trash" size={18} color={theme.background} />
 			<ThemedText type="smallBold" themeColor="background">
 				Remove
 			</ThemedText>
@@ -42,9 +45,20 @@ function RemoveAction({ onPress }: { onPress: () => void }) {
 	);
 }
 
+const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+
 // Drag the handle to reorder, swipe left to remove; screen readers get the same as actions.
 const Row = memo(function Row({ entries, index, canEdit, onMove, onRemove, onPlay }: RowProps) {
+	const theme = useTheme();
 	const drag = useReorderableDrag();
+	const lifted = useIsActive();
+	// At rest the row is opaque so the swipe action stays hidden; lifted, the rounded cell
+	// carries a tonal step and a rim (a shadow cannot show on the dark ground).
+	const ground = { backgroundColor: lifted ? 'transparent' : theme.background };
+	const cell = {
+		backgroundColor: lifted ? theme.backgroundSelected : theme.background,
+		borderColor: lifted ? theme.separator : 'transparent',
+	};
 	const entry = entries[index]!;
 	const pending = entry.id.startsWith('pending-');
 	const editable = canEdit && !pending;
@@ -68,12 +82,25 @@ const Row = memo(function Row({ entries, index, canEdit, onMove, onRemove, onPla
 			testID={`entry-${entry.id}`}
 			accessibilityActions={actions}
 			onAccessibilityAction={onAction}
+			style={ground}
 		>
 			<TrackRow
 				track={entry.track}
 				subtitle={`${entry.track.artist} · added by ${entry.addedBy.displayName}`}
 				onPress={() => onPlay(index)}
+				leading={
+					<ThemedText
+						type="headline"
+						themeColor="textSecondary"
+						style={[styles.index, tabular]}
+					>
+						{index + 1}
+					</ThemedText>
+				}
 			>
+				<ThemedText type="small" themeColor="textSecondary" style={tabular}>
+					{clock(entry.track.durationSec)}
+				</ThemedText>
 				{editable && (
 					<Pressable
 						testID={`reorder-${entry.id}`}
@@ -84,7 +111,7 @@ const Row = memo(function Row({ entries, index, canEdit, onMove, onRemove, onPla
 						hitSlop={Spacing.two}
 						style={styles.handle}
 					>
-						<ThemedText themeColor="textSecondary">≡</ThemedText>
+						<Icon name="drag" size={22} color={theme.textTertiary} />
 					</Pressable>
 				)}
 			</TrackRow>
@@ -92,12 +119,14 @@ const Row = memo(function Row({ entries, index, canEdit, onMove, onRemove, onPla
 	);
 
 	return (
-		<View style={pending && styles.pending}>
+		<View style={[styles.cell, cell, lifted && styles.lifted, pending && styles.pending]}>
 			{editable ? (
 				<Swipeable
 					friction={2}
 					rightThreshold={40}
-					renderRightActions={() => <RemoveAction onPress={() => onRemove(entry)} />}
+					renderRightActions={() =>
+						lifted ? null : <RemoveAction onPress={() => onRemove(entry)} />
+					}
 				>
 					{row}
 				</Swipeable>
@@ -111,7 +140,11 @@ const Row = memo(function Row({ entries, index, canEdit, onMove, onRemove, onPla
 // Lives inside a ScrollViewContainer (see Screen `reorderable`).
 export function PlaylistEntries({ entries, ...rest }: PlaylistEntriesProps) {
 	if (entries.length === 0) {
-		return <ThemedText themeColor="textSecondary">No tracks yet</ThemedText>;
+		return (
+			<ThemedText themeColor="textSecondary" style={styles.empty}>
+				No tracks yet
+			</ThemedText>
+		);
 	}
 	const onReorder = ({ from, to }: ReorderableListReorderEvent) => {
 		const after = afterForDrop(entries, from, to);
@@ -124,20 +157,48 @@ export function PlaylistEntries({ entries, ...rest }: PlaylistEntriesProps) {
 			onReorder={onReorder}
 			renderItem={({ index }) => <Row entries={entries} index={index} {...rest} />}
 			ItemSeparatorComponent={Separator}
+			cellAnimations={LIFTED}
+			style={styles.list}
+			shouldUpdateActiveItem
 		/>
 	);
 }
 
 const Separator = () => <View style={styles.separator} />;
 
+// The lifted row stays opaque and unscaled, so its content keeps the column's edges.
+const LIFTED = { opacity: 1, transform: [] };
+
 const styles = StyleSheet.create({
-	handle: { paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
+	handle: { paddingHorizontal: Spacing.two + 4, paddingVertical: Spacing.two },
+	cell: {
+		borderRadius: Radius.medium,
+		// Always present (transparent at rest) so lifting never shifts the layout.
+		borderWidth: StyleSheet.hairlineWidth,
+		paddingHorizontal: Radius.medium,
+	},
+	// The list bleeds past the column (cells clip their own overflow), so a lifted row gets
+	// rounded room around content that stays on the column's edges.
+	list: { marginHorizontal: -Radius.medium },
+	lifted: {
+		elevation: 8,
+		shadowColor: '#000',
+		shadowOffset: { width: 0, height: 6 },
+		shadowOpacity: 0.25,
+		shadowRadius: 16,
+	},
+	index: { minWidth: 22, textAlign: 'center' },
 	pending: { opacity: 0.5 },
 	remove: {
+		alignItems: 'center',
 		borderRadius: Radius.medium,
+		flexDirection: 'row',
+		gap: Spacing.two - 2,
 		justifyContent: 'center',
 		marginLeft: Spacing.two,
+		marginVertical: Spacing.one,
 		paddingHorizontal: Spacing.three,
 	},
-	separator: { height: Spacing.two },
+	separator: { height: Spacing.half },
+	empty: { paddingVertical: Spacing.four, textAlign: 'center' },
 });

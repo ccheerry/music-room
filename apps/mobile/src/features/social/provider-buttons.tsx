@@ -1,11 +1,15 @@
 import type { Provider } from '@music-room/shared';
 import * as Facebook from 'expo-auth-session/providers/facebook';
 import * as Google from 'expo-auth-session/providers/google';
+import { Image } from 'expo-image';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect } from 'react';
+import { StyleSheet } from 'react-native';
 
 import { Button } from '@/components/button';
 import { facebookAppId, googleIds, socialEnabled } from '@/features/social/config';
+
+import GOOGLE_G from '../../../assets/images/google-g.png';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -21,6 +25,8 @@ function GoogleButton({ label, onToken, disabled }: ButtonProps) {
 		<Button
 			label={label}
 			variant="secondary"
+			// Google's sign-in branding asks for its G mark on the button.
+			leading={<Image source={GOOGLE_G} style={styles.logo} accessible={false} />}
 			disabled={disabled || !request}
 			onPress={() => prompt()}
 		/>
@@ -53,3 +59,5 @@ export function ProviderButton({ provider, ...props }: ProviderButtonProps) {
 	if (!socialEnabled[provider]) return null;
 	return provider === 'google' ? <GoogleButton {...props} /> : <FacebookButton {...props} />;
 }
+
+const styles = StyleSheet.create({ logo: { height: 18, width: 18 } });

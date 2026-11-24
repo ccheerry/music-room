@@ -1,15 +1,25 @@
 import type { NowPlaying } from '@music-room/shared';
 import { PREVIEW_SEC } from '@music-room/shared';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Radius } from '@/constants/theme';
-import { TrackRow } from '@/features/catalog/track-row';
+import { Radius, Spacing, tabular } from '@/constants/theme';
+import { Cover } from '@/features/catalog/track-row';
 import { useTheme } from '@/hooks/use-theme';
 
+const clock = (sec: number) =>
+	`${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+
 // Progress comes from the server clock (startedAt); it is not driven by local audio.
-export function NowPlayingCard({ current }: { current: NowPlaying | null }) {
+// action: a control at the right of the card, e.g. skip for the owner.
+export function NowPlayingCard({
+	current,
+	action,
+}: {
+	current: NowPlaying | null;
+	action?: ReactNode;
+}) {
 	const theme = useTheme();
 	const [now, setNow] = useState(() => Date.now());
 	useEffect(() => {
@@ -17,28 +27,68 @@ export function NowPlayingCard({ current }: { current: NowPlaying | null }) {
 		return () => clearInterval(timer);
 	}, []);
 
-	if (!current) return <ThemedText themeColor="textSecondary">Nothing is playing</ThemedText>;
-	const elapsed = (now - Date.parse(current.startedAt)) / 1000;
-	const progress = Math.min(1, Math.max(0, elapsed / PREVIEW_SEC));
+	if (!current) {
+		return (
+			<View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
+				<Cover uri={null} size={64} />
+				<ThemedText themeColor="textSecondary" style={styles.text}>
+					Nothing is playing
+				</ThemedText>
+			</View>
+		);
+	}
+	const elapsed = Math.min(
+		PREVIEW_SEC,
+		Math.max(0, (now - Date.parse(current.startedAt)) / 1000),
+	);
+	const progress = elapsed / PREVIEW_SEC;
 
 	return (
-		<View style={styles.card}>
-			<ThemedText type="smallBold">Now playing</ThemedText>
-			<TrackRow track={current.track} />
-			<View style={[styles.track, { backgroundColor: theme.backgroundSelected }]}>
+		<View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
+			<Cover uri={current.track.coverUrl} size={112} />
+			<View style={styles.text}>
+				<ThemedText type="headline" numberOfLines={2}>
+					{current.track.title}
+				</ThemedText>
+				<ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+					{current.track.artist}
+				</ThemedText>
 				<View
-					style={[
-						styles.fill,
-						{ width: `${progress * 100}%`, backgroundColor: theme.accent },
-					]}
-				/>
+					accessibilityRole="progressbar"
+					accessibilityValue={{ min: 0, max: PREVIEW_SEC, now: Math.round(elapsed) }}
+					style={[styles.track, { backgroundColor: theme.backgroundSelected }]}
+				>
+					<View
+						style={[
+							styles.fill,
+							{ width: `${progress * 100}%`, backgroundColor: theme.accent },
+						]}
+					/>
+				</View>
+				<View style={styles.times}>
+					<ThemedText type="caption" themeColor="textSecondary" style={tabular}>
+						{clock(elapsed)}
+					</ThemedText>
+					<ThemedText type="caption" themeColor="textSecondary" style={tabular}>
+						{clock(PREVIEW_SEC)}
+					</ThemedText>
+				</View>
 			</View>
+			{action}
 		</View>
 	);
 }
 
 const styles = StyleSheet.create({
-	card: { gap: 8 },
-	track: { borderRadius: Radius.small, height: 4, overflow: 'hidden' },
+	card: {
+		alignItems: 'center',
+		borderRadius: Radius.large,
+		flexDirection: 'row',
+		gap: Spacing.three,
+		padding: Spacing.three - 4,
+	},
+	text: { flex: 1, gap: 2 },
+	track: { borderRadius: 2, height: 4, marginTop: Spacing.two, overflow: 'hidden' },
 	fill: { height: 4 },
+	times: { flexDirection: 'row', justifyContent: 'space-between' },
 });

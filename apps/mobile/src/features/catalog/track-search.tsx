@@ -1,9 +1,11 @@
 import type { Track } from '@music-room/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { StyleSheet } from 'react-native';
 
 import { searchTracks } from '@/api/catalog';
 import { errorMessage } from '@/api/errors';
+import { Section } from '@/components/section';
 import { Input } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { TrackRow } from '@/features/catalog/track-row';
@@ -41,15 +43,25 @@ export function TrackSearch({
 			{q.length > 0 && results.data?.items.length === 0 && (
 				<ThemedText themeColor="textSecondary">No results</ThemedText>
 			)}
-			{results.data?.items.map((track) => (
-				<TrackRow key={track.id} track={track} onPress={() => onPick(track)}>
-					{actionLabel ? (
-						<ThemedText type="small" themeColor="accent">
-							{actionLabel}
-						</ThemedText>
-					) : null}
-				</TrackRow>
-			))}
+			{q.length === 0 && (
+				<ThemedText themeColor="textSecondary" style={styles.hint}>
+					Search the Deezer catalog, then tap a track to{' '}
+					{actionLabel ? `${actionLabel.toLowerCase()} it` : 'play its preview'}.
+				</ThemedText>
+			)}
+			<Section>
+				{results.data?.items.map((track) => (
+					<TrackRow key={track.id} track={track} onPress={() => onPick(track)}>
+						{actionLabel ? (
+							<ThemedText type="smallBold" themeColor="accent">
+								{actionLabel}
+							</ThemedText>
+						) : null}
+					</TrackRow>
+				))}
+			</Section>
 		</>
 	);
 }
+
+const styles = StyleSheet.create({ hint: { paddingVertical: 8 } });

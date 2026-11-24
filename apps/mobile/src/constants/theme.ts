@@ -2,31 +2,45 @@ import '@/global.css';
 
 import { Platform, type TextStyle } from 'react-native';
 
+// Text colours keep a 4.5:1 contrast on background and backgroundElement (WCAG AA).
+// accent marks what you can press, your own marks and live progress; nothing decorative.
 export const Colors = {
 	light: {
-		text: '#000000',
-		textSecondary: '#60646C',
-		background: '#ffffff',
-		backgroundElement: '#F0F0F3',
-		backgroundSelected: '#E0E1E6',
-		// Text colours keep a 4.5:1 contrast on the light backgrounds (WCAG AA).
-		accent: '#1565C0',
-		success: '#15803D',
-		danger: '#C62828',
+		text: '#0F0F14',
+		textSecondary: '#5E5E6B',
+		textTertiary: '#6B6B78',
+		background: '#FFFFFF',
+		backgroundElement: '#F4F4F7',
+		backgroundSelected: '#EAEAF0',
+		separator: '#E2E2E8',
+		accent: '#5B3FE0',
+		accentFill: '#5B3FE0',
+		accentSoft: '#EEEAFE',
+		onAccent: '#FFFFFF',
+		success: '#12804A',
+		warning: '#9A5A00',
+		danger: '#C62F2F',
 	},
 	dark: {
-		text: '#ffffff',
-		textSecondary: '#B0B4BA',
-		background: '#000000',
-		backgroundElement: '#212225',
-		backgroundSelected: '#2E3135',
-		accent: '#4BA3F5',
-		success: '#3CC47C',
-		danger: '#F06A6A',
+		text: '#F4F4F6',
+		textSecondary: '#A3A3AE',
+		textTertiary: '#8A8A96',
+		background: '#0D0D10',
+		backgroundElement: '#17171C',
+		backgroundSelected: '#24242C',
+		separator: '#2C2C35',
+		accent: '#9B82FF',
+		accentFill: '#6E52F0',
+		accentSoft: '#2A2350',
+		onAccent: '#FFFFFF',
+		success: '#3DD68C',
+		warning: '#FFB547',
+		danger: '#FF6B6B',
 	},
 } as const;
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
+export type Theme = (typeof Colors)[keyof typeof Colors];
 
 export const Fonts = Platform.select({
 	ios: { sans: 'system-ui', serif: 'ui-serif', rounded: 'ui-rounded', mono: 'ui-monospace' },
@@ -50,21 +64,31 @@ export const Spacing = {
 } as const;
 
 export const Radius = {
-	small: 6,
-	medium: 10,
+	small: 8,
+	medium: 12,
+	large: 16,
+	pill: 999,
 } as const;
 
+// Platform system faces on one scale; sizes follow the system text size setting.
 export const Typography = {
-	default: { fontSize: 16, lineHeight: 24, fontWeight: 500 },
-	small: { fontSize: 14, lineHeight: 20, fontWeight: 500 },
-	smallBold: { fontSize: 14, lineHeight: 20, fontWeight: 700 },
-	subtitle: { fontSize: 32, lineHeight: 44, fontWeight: 600 },
-	title: { fontSize: 48, lineHeight: 52, fontWeight: 600 },
-	link: { fontSize: 14, lineHeight: 30 },
-	linkPrimary: { fontSize: 14, lineHeight: 30 },
+	largeTitle: { fontSize: 34, lineHeight: 41, fontWeight: 800, letterSpacing: -0.4 },
+	title: { fontSize: 28, lineHeight: 34, fontWeight: 700, letterSpacing: -0.3 },
+	subtitle: { fontSize: 22, lineHeight: 28, fontWeight: 700, letterSpacing: -0.2 },
+	headline: { fontSize: 17, lineHeight: 22, fontWeight: 600 },
+	default: { fontSize: 16, lineHeight: 22, fontWeight: 400 },
+	defaultBold: { fontSize: 16, lineHeight: 22, fontWeight: 600 },
+	small: { fontSize: 14, lineHeight: 19, fontWeight: 400 },
+	smallBold: { fontSize: 14, lineHeight: 19, fontWeight: 600 },
+	caption: { fontSize: 12, lineHeight: 16, fontWeight: 500 },
+	link: { fontSize: 15, lineHeight: 20, fontWeight: 500 },
+	linkPrimary: { fontSize: 15, lineHeight: 20, fontWeight: 600 },
 	code: {
 		fontFamily: Fonts.mono,
 		fontSize: 12,
 		fontWeight: Platform.select({ android: 700 }) ?? 500,
 	},
 } satisfies Record<string, TextStyle>;
+
+// Counts and clocks keep their width while they change.
+export const tabular: TextStyle = { fontVariant: ['tabular-nums'] };

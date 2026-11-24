@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
+import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing } from '@/constants/theme';
 import { useSocketStatus } from '@/realtime/socket';
@@ -11,8 +12,12 @@ export function ConnectionBanner() {
 	const status = useSocketStatus((s) => s.status);
 	if (status === 'online') return null;
 	return (
-		<View style={[styles.banner, { backgroundColor: theme.backgroundSelected }]}>
-			<ThemedText type="small">
+		<View
+			accessibilityLiveRegion="polite"
+			style={[styles.banner, { backgroundColor: theme.backgroundSelected }]}
+		>
+			<Icon name="offline" size={18} color={theme.warning} />
+			<ThemedText type="small" style={styles.text}>
 				{status === 'connecting'
 					? 'Reconnecting… changes appear when back online'
 					: 'Offline'}
@@ -22,5 +27,13 @@ export function ConnectionBanner() {
 }
 
 const styles = StyleSheet.create({
-	banner: { borderRadius: Radius.small, padding: Spacing.two },
+	banner: {
+		alignItems: 'center',
+		borderRadius: Radius.medium,
+		flexDirection: 'row',
+		gap: Spacing.two,
+		paddingHorizontal: Spacing.three - 4,
+		paddingVertical: Spacing.two + 2,
+	},
+	text: { flex: 1 },
 });

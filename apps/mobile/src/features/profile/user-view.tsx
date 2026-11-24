@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { errorMessage } from '@/api/errors';
 import { acceptFriend, dropFriendRequest, removeFriend, sendFriendRequest } from '@/api/users';
+import { Avatar } from '@/components/avatar';
 import { Button } from '@/components/button';
 import { Chips } from '@/components/chips';
 import { ThemedText } from '@/components/themed-text';
@@ -15,7 +16,12 @@ export function UserView({ user }: { user: UserProfile }) {
 	const tiers = TIERS.filter((t) => t.key in user);
 	return (
 		<>
-			<ThemedText type="subtitle">{user.displayName}</ThemedText>
+			<View style={styles.identity}>
+				<Avatar name={user.displayName} size={64} />
+				<ThemedText type="title" style={styles.name}>
+					{user.displayName}
+				</ThemedText>
+			</View>
 			<FriendAction user={user} />
 			{tiers.map((tier) => (
 				<TierView
@@ -26,7 +32,7 @@ export function UserView({ user }: { user: UserProfile }) {
 			))}
 			{user.musicPrefs.length > 0 && (
 				<View style={styles.section}>
-					<ThemedText type="smallBold">Music preferences</ThemedText>
+					<ThemedText type="headline">Music preferences</ThemedText>
 					<Chips values={user.musicPrefs} />
 				</View>
 			)}
@@ -39,7 +45,7 @@ function TierView({ title, info }: { title: string; info: ProfileInfo }) {
 	if (fields.length === 0) return null;
 	return (
 		<View style={styles.section}>
-			<ThemedText type="smallBold">{title}</ThemedText>
+			<ThemedText type="headline">{title}</ThemedText>
 			{fields.map((f) => (
 				<View key={f}>
 					<ThemedText type="small" themeColor="textSecondary">
@@ -67,7 +73,7 @@ function FriendAction({ user }: { user: UserProfile }) {
 		<>
 			<Button
 				label={action.label}
-				variant={user.relation === 'friend' ? 'secondary' : 'primary'}
+				variant={user.relation === 'friend' ? 'danger' : 'primary'}
 				onPress={() => {
 					setError(null);
 					action.run(user.id).catch((err) => setError(errorMessage(err)));
@@ -78,4 +84,8 @@ function FriendAction({ user }: { user: UserProfile }) {
 	);
 }
 
-const styles = StyleSheet.create({ section: { gap: Spacing.one } });
+const styles = StyleSheet.create({
+	identity: { alignItems: 'center', flexDirection: 'row', gap: Spacing.three },
+	name: { flex: 1 },
+	section: { gap: Spacing.two, marginTop: Spacing.two },
+});

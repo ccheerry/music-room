@@ -63,6 +63,7 @@ jest.mock('react-native-reorderable-list', () => {
 		ScrollViewContainer: ScrollView,
 		NestedReorderableList: FlatList,
 		useReorderableDrag: () => jest.fn(),
+		useIsActive: () => false,
 	};
 });
 

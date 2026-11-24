@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { Icon, type IconName } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -11,14 +12,15 @@ type TrackRowProps = {
 	track: Track;
 	onPress?: () => void;
 	subtitle?: string;
+	// Before the cover, e.g. the queue rank.
+	leading?: ReactNode;
 	children?: ReactNode;
 };
 
-export function TrackRow({ track, onPress, subtitle, children }: TrackRowProps) {
-	const theme = useTheme();
+export function TrackRow({ track, onPress, subtitle, leading, children }: TrackRowProps) {
 	// Actions sit next to the pressable area, never inside it (no nested buttons).
 	return (
-		<View style={[styles.row, { backgroundColor: theme.backgroundElement }]}>
+		<View style={styles.row}>
 			<Pressable
 				accessibilityRole={onPress ? 'button' : undefined}
 				accessibilityLabel={`${track.title} by ${track.artist}`}
@@ -26,13 +28,12 @@ export function TrackRow({ track, onPress, subtitle, children }: TrackRowProps) 
 				onPress={onPress}
 				style={({ pressed }) => [styles.main, pressed && styles.pressed]}
 			>
-				{track.coverUrl ? (
-					<Image source={track.coverUrl} style={styles.cover} />
-				) : (
-					<View style={[styles.cover, { backgroundColor: theme.backgroundSelected }]} />
-				)}
+				{leading}
+				<Cover uri={track.coverUrl} size={48} />
 				<View style={styles.text}>
-					<ThemedText numberOfLines={1}>{track.title}</ThemedText>
+					<ThemedText type="defaultBold" numberOfLines={1}>
+						{track.title}
+					</ThemedText>
 					<ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
 						{subtitle ?? track.artist}
 					</ThemedText>
@@ -43,16 +44,36 @@ export function TrackRow({ track, onPress, subtitle, children }: TrackRowProps) 
 	);
 }
 
+// Album art, or a quiet placeholder (a note, or the given glyph) when there is none.
+export function Cover({
+	uri,
+	size,
+	icon = 'note',
+}: {
+	uri: string | null;
+	size: number;
+	icon?: IconName;
+}) {
+	const theme = useTheme();
+	const box = { width: size, height: size, borderRadius: size >= 96 ? Radius.medium : 6 };
+	if (uri) return <Image source={uri} style={box} accessibilityIgnoresInvertColors />;
+	return (
+		<View style={[box, styles.placeholder, { backgroundColor: theme.backgroundSelected }]}>
+			<Icon name={icon} size={size * 0.42} color={theme.textSecondary} />
+		</View>
+	);
+}
+
 const styles = StyleSheet.create({
-	row: {
+	row: { alignItems: 'center', flexDirection: 'row', gap: Spacing.two },
+	main: {
 		alignItems: 'center',
-		borderRadius: Radius.medium,
+		flex: 1,
 		flexDirection: 'row',
-		gap: Spacing.two,
-		padding: Spacing.two,
+		gap: Spacing.three - 4,
+		paddingVertical: 6,
 	},
-	main: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: Spacing.two },
-	cover: { borderRadius: Radius.small, height: 48, width: 48 },
-	text: { flex: 1 },
-	pressed: { opacity: 0.7 },
+	text: { flex: 1, gap: 1 },
+	placeholder: { alignItems: 'center', justifyContent: 'center' },
+	pressed: { opacity: 0.6 },
 });

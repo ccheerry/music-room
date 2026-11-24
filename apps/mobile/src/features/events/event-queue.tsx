@@ -1,8 +1,10 @@
 import type { QueueEntry } from '@music-room/shared';
+import { StyleSheet } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 
 import { Button } from '@/components/button';
 import { ThemedText } from '@/components/themed-text';
+import { tabular } from '@/constants/theme';
 import { TrackRow } from '@/features/catalog/track-row';
 
 type EventQueueProps = {
@@ -16,7 +18,9 @@ type EventQueueProps = {
 export function EventQueue({ queue, myVotes, canVote, onVote }: EventQueueProps) {
 	if (queue.length === 0) {
 		return (
-			<ThemedText themeColor="textSecondary">The queue is empty. Suggest a track!</ThemedText>
+			<ThemedText themeColor="textSecondary" style={styles.empty}>
+				The queue is empty. Suggest a track!
+			</ThemedText>
 		);
 	}
 	return queue.map((entry, i) => {
@@ -26,12 +30,23 @@ export function EventQueue({ queue, myVotes, canVote, onVote }: EventQueueProps)
 			<Animated.View key={entry.id} layout={LinearTransition}>
 				<TrackRow
 					track={entry.track}
-					subtitle={`#${i + 1} · ${entry.track.artist} · ${votes}`}
+					subtitle={`${entry.track.artist} · ${votes}`}
+					leading={
+						<ThemedText
+							type="headline"
+							themeColor={i === 0 ? undefined : 'textSecondary'}
+							style={[styles.rank, tabular]}
+						>
+							{i + 1}
+						</ThemedText>
+					}
 				>
 					{canVote && (
 						<Button
 							label={voted ? 'Voted' : 'Vote'}
-							variant={voted ? 'secondary' : 'primary'}
+							icon={voted ? 'check' : 'vote'}
+							size="compact"
+							variant={voted ? 'primary' : 'secondary'}
 							onPress={() => onVote(entry, voted)}
 						/>
 					)}
@@ -40,3 +55,8 @@ export function EventQueue({ queue, myVotes, canVote, onVote }: EventQueueProps)
 		);
 	});
 }
+
+const styles = StyleSheet.create({
+	rank: { minWidth: 22, textAlign: 'center' },
+	empty: { paddingVertical: 24, textAlign: 'center' },
+});

@@ -25,13 +25,18 @@ export function Chips({ values, onPress, selected, hint }: ChipsProps) {
 						accessibilityHint={hint}
 						accessibilityState={{ selected: on }}
 						disabled={!onPress}
+						hitSlop={onPress ? 5 : undefined}
 						onPress={() => onPress?.(value)}
-						style={[
+						style={({ pressed }) => [
 							styles.chip,
-							{ backgroundColor: on ? theme.accent : theme.backgroundSelected },
+							{ backgroundColor: on ? theme.accentFill : theme.backgroundSelected },
+							pressed && styles.pressed,
 						]}
 					>
-						<ThemedText type="small" themeColor={on ? 'background' : undefined}>
+						<ThemedText
+							type="smallBold"
+							style={{ color: on ? theme.onAccent : theme.text }}
+						>
 							{value}
 						</ThemedText>
 					</Pressable>
@@ -42,10 +47,12 @@ export function Chips({ values, onPress, selected, hint }: ChipsProps) {
 }
 
 const styles = StyleSheet.create({
-	wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one },
+	wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
 	chip: {
-		borderRadius: Radius.medium,
-		paddingHorizontal: Spacing.two,
-		paddingVertical: Spacing.one,
+		borderRadius: Radius.pill,
+		justifyContent: 'center',
+		minHeight: 34,
+		paddingHorizontal: 14,
 	},
+	pressed: { opacity: 0.7 },
 });

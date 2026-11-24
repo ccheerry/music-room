@@ -1,7 +1,8 @@
-import { ActivityIndicator } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { errorMessage } from '@/api/errors';
 import { ThemedText } from '@/components/themed-text';
+import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 interface QueryLike {
@@ -20,10 +21,27 @@ interface QueryStatusProps {
 export function QueryStatus({ query, isEmpty, emptyText }: QueryStatusProps) {
 	const theme = useTheme();
 	if (query.isLoading)
-		return <ActivityIndicator accessibilityLabel="Loading" color={theme.accent} />;
+		return (
+			<View style={styles.box}>
+				<ActivityIndicator accessibilityLabel="Loading" color={theme.accent} />
+			</View>
+		);
 	if (query.isError)
-		return <ThemedText themeColor="danger">{errorMessage(query.error)}</ThemedText>;
+		return (
+			<ThemedText themeColor="danger" style={styles.text}>
+				{errorMessage(query.error)}
+			</ThemedText>
+		);
 	if (isEmpty && emptyText)
-		return <ThemedText themeColor="textSecondary">{emptyText}</ThemedText>;
+		return (
+			<ThemedText themeColor="textSecondary" style={styles.text}>
+				{emptyText}
+			</ThemedText>
+		);
 	return null;
 }
+
+const styles = StyleSheet.create({
+	box: { alignItems: 'center', paddingVertical: Spacing.four },
+	text: { paddingVertical: Spacing.four, textAlign: 'center' },
+});

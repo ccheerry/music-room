@@ -18,7 +18,14 @@ import { FIELD_LABELS, PROFILE_FIELDS, TIERS } from '@/features/profile/tiers';
 
 const MAX_PREFS = 20;
 
-export function ProfileForm({ me, header }: { me: MeResponse; header?: ReactNode }) {
+type ProfileFormProps = {
+	me: MeResponse;
+	header?: ReactNode;
+	title?: string;
+	action?: ReactNode;
+};
+
+export function ProfileForm({ me, header, title, action }: ProfileFormProps) {
 	const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
 	const [prefInput, setPrefInput] = useState('');
 	const { control, handleSubmit, formState, setValue } = useForm({
@@ -55,8 +62,11 @@ export function ProfileForm({ me, header }: { me: MeResponse; header?: ReactNode
 	});
 
 	return (
-		<Screen>
+		<Screen title={title} action={action}>
 			{header}
+			<ThemedText type="subtitle" accessibilityRole="header" style={styles.heading}>
+				Edit profile
+			</ThemedText>
 			<TextField
 				control={control}
 				name="displayName"
@@ -65,7 +75,7 @@ export function ProfileForm({ me, header }: { me: MeResponse; header?: ReactNode
 			/>
 			{TIERS.map((tier) => (
 				<View key={tier.key} style={styles.section}>
-					<ThemedText type="smallBold">{tier.title}</ThemedText>
+					<ThemedText type="headline">{tier.title}</ThemedText>
 					<ThemedText type="small" themeColor="textSecondary">
 						{tier.audience}
 					</ThemedText>
@@ -83,7 +93,7 @@ export function ProfileForm({ me, header }: { me: MeResponse; header?: ReactNode
 				</View>
 			))}
 			<View style={styles.section}>
-				<ThemedText type="smallBold">Music preferences</ThemedText>
+				<ThemedText type="headline">Music preferences</ThemedText>
 				<ThemedText type="small" themeColor="textSecondary">
 					Everyone can see this. Tap a preference to remove it.
 				</ThemedText>
@@ -122,4 +132,7 @@ export function ProfileForm({ me, header }: { me: MeResponse; header?: ReactNode
 	);
 }
 
-const styles = StyleSheet.create({ section: { gap: Spacing.two } });
+const styles = StyleSheet.create({
+	section: { gap: Spacing.two + 4, marginTop: Spacing.two },
+	heading: { marginTop: Spacing.three },
+});

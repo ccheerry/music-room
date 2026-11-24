@@ -27,8 +27,10 @@ const QUEUE = [entry('e1', 'Top', 3), entry('e2', 'Second', 1)];
 describe('EventQueue', () => {
 	it('renders the server order with ranks and counts', async () => {
 		await render(<EventQueue queue={QUEUE} myVotes={[]} canVote onVote={jest.fn()} />);
-		expect(screen.getByText('#1 · Artist · 3 votes')).toBeOnTheScreen();
-		expect(screen.getByText('#2 · Artist · 1 vote')).toBeOnTheScreen();
+		const text = (pattern: RegExp) =>
+			screen.getAllByText(pattern).map((node) => String(node.props.children));
+		expect(text(/^\d$/)).toEqual(['1', '2']);
+		expect(text(/^Artist · \d+ votes?$/)).toEqual(['Artist · 3 votes', 'Artist · 1 vote']);
 	});
 
 	it('shows which entries I voted and toggles on press', async () => {
