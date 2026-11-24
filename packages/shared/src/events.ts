@@ -72,7 +72,11 @@ export const EventSummary = z.object({
 });
 export type EventSummary = z.infer<typeof EventSummary>;
 
-export const EventList = z.object({ items: z.array(EventSummary), hasMore: z.boolean() });
+// Cover of the playing track, else of the top of the queue; null with no tracks.
+export const EventListItem = EventSummary.extend({ coverUrl: z.url().nullable() });
+export type EventListItem = z.infer<typeof EventListItem>;
+
+export const EventList = z.object({ items: z.array(EventListItem), hasMore: z.boolean() });
 export type EventList = z.infer<typeof EventList>;
 
 export const EventDetail = EventSummary.extend({

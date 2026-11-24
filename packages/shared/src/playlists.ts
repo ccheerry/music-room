@@ -45,7 +45,11 @@ export const PlaylistSummary = z.object({
 });
 export type PlaylistSummary = z.infer<typeof PlaylistSummary>;
 
-export const PlaylistList = z.object({ items: z.array(PlaylistSummary), hasMore: z.boolean() });
+// Cover of the first track; null while the playlist is empty.
+export const PlaylistListItem = PlaylistSummary.extend({ coverUrl: z.url().nullable() });
+export type PlaylistListItem = z.infer<typeof PlaylistListItem>;
+
+export const PlaylistList = z.object({ items: z.array(PlaylistListItem), hasMore: z.boolean() });
 export type PlaylistList = z.infer<typeof PlaylistList>;
 
 export const PlaylistDetail = PlaylistSummary.extend({ canEdit: z.boolean() });

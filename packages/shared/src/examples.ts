@@ -146,7 +146,10 @@ example(events.CreateEventBody, {
 	voteLicense: 'INVITED',
 });
 example(events.UpdateEventBody, { voteLicense: 'LOCATION', zone });
-example(events.EventList, { items: [eventSummary], hasMore: false });
+example(events.EventList, {
+	items: [{ ...eventSummary, coverUrl: track.coverUrl }],
+	hasMore: false,
+});
 example(events.EventDetail, { ...eventSummary, zone: null, canVote: true, canSkip: true });
 example(events.EventStateForUser, {
 	eventId: ID.event,
@@ -170,7 +173,10 @@ example(events.NextBody, { currentEntryId: ID.entry });
 
 example(playlists.CreatePlaylistBody, { name: 'Road trip', editLicense: 'INVITED' });
 example(playlists.UpdatePlaylistBody, { visibility: 'PRIVATE' });
-example(playlists.PlaylistList, { items: [playlistSummary], hasMore: false });
+example(playlists.PlaylistList, {
+	items: [{ ...playlistSummary, coverUrl: track.coverUrl }],
+	hasMore: false,
+});
 example(playlists.PlaylistDetail, { ...playlistSummary, canEdit: true });
 example(playlists.PlaylistState, playlistState);
 example(playlists.AddEntryBody, { deezerId: 3135563, afterEntryId: null });
