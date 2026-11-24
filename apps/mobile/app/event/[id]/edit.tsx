@@ -34,7 +34,8 @@ export default function EditEventScreen() {
 			/>
 			<Button
 				label="Delete event"
-				variant="secondary"
+				icon="trash"
+				variant="danger"
 				onPress={async () => {
 					await deleteEvent(id);
 					router.dismissTo('/');

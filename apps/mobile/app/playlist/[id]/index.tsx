@@ -5,10 +5,15 @@ import { useState } from 'react';
 
 import { errorMessage } from '@/api/errors';
 import { editPlaylist, getEntries, getPlaylist, playlistKeys } from '@/api/playlists';
+import { StyleSheet, View } from 'react-native';
+
 import { Button } from '@/components/button';
+import { ListRow } from '@/components/list-row';
 import { QueryStatus } from '@/components/query-status';
 import { Screen } from '@/components/screen';
+import { Section } from '@/components/section';
 import { ThemedText } from '@/components/themed-text';
+import { Spacing } from '@/constants/theme';
 import type { PlaylistOp } from '@/features/playlists/apply-op';
 import { EDIT_LABELS } from '@/features/playlists/labels';
 import { PlaylistEntries } from '@/features/playlists/playlist-entries';
@@ -70,50 +75,71 @@ export default function PlaylistScreen() {
 					{present > 1 ? ` · ${present} people here now` : ''}
 				</ThemedText>
 			)}
-			{list.length > 0 && (
-				<Button
-					label="Play in order"
-					onPress={() =>
-						playInOrder(
-							list.map((e) => e.track),
-							0,
-							`playlist:${id}`,
-						)
-					}
-				/>
-			)}
-			{p?.canEdit && (
-				<Button
-					label="Add a track"
-					variant="secondary"
-					onPress={() => router.push({ pathname: '/playlist/[id]/add', params: { id } })}
-				/>
-			)}
+			<View style={styles.actions}>
+				{list.length > 0 && (
+					<View style={styles.action}>
+						<Button
+							label="Play in order"
+							icon="play"
+							onPress={() =>
+								playInOrder(
+									list.map((e) => e.track),
+									0,
+									`playlist:${id}`,
+								)
+							}
+						/>
+					</View>
+				)}
+				{p?.canEdit && (
+					<View style={styles.action}>
+						<Button
+							label="Add a track"
+							icon="add"
+							variant="secondary"
+							onPress={() =>
+								router.push({ pathname: '/playlist/[id]/add', params: { id } })
+							}
+						/>
+					</View>
+				)}
+			</View>
 			{notice && (
 				<ThemedText themeColor={notice.error ? 'danger' : 'textSecondary'}>
 					{notice.text}
 				</ThemedText>
 			)}
-			<PlaylistEntries
-				entries={list}
-				canEdit={!!p?.canEdit}
-				onMove={(entry: PlaylistEntry, afterEntryId) =>
-					edit({ kind: 'move', entryId: entry.id, afterEntryId })
-				}
-				onRemove={(entry) => edit({ kind: 'remove', entryId: entry.id })}
-				onPlay={(index) =>
-					playInOrder(
-						list.map((e) => e.track),
-						index,
-						`playlist:${id}`,
-					)
-				}
-			/>
-			<Button
-				label={p?.isOwner ? 'Members and settings' : 'Members'}
-				variant="secondary"
-				onPress={() => router.push({ pathname: '/playlist/[id]/members', params: { id } })}
-			/>
+			<Section title={`${list.length} track${list.length === 1 ? '' : 's'}`}>
+				<PlaylistEntries
+					entries={list}
+					canEdit={!!p?.canEdit}
+					onMove={(entry: PlaylistEntry, afterEntryId) =>
+						edit({ kind: 'move', entryId: entry.id, afterEntryId })
+					}
+					onRemove={(entry) => edit({ kind: 'remove', entryId: entry.id })}
+					onPlay={(index) =>
+						playInOrder(
+							list.map((e) => e.track),
+							index,
+							`playlist:${id}`,
+						)
+					}
+				/>
+			</Section>
+			<Section grouped>
+				<ListRow
+					icon="people"
+					title={p?.isOwner ? 'Members and settings' : 'Members'}
+					onPress={() =>
+						router.push({ pathname: '/playlist/[id]/members', params: { id } })
+					}
+				/>
+			</Section>
 		</Screen>
 	);
 }
+
+const styles = StyleSheet.create({
+	actions: { flexDirection: 'row', gap: Spacing.two + 4 },
+	action: { flex: 1 },
+});

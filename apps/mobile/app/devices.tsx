@@ -5,6 +5,7 @@ import { deviceKeys, getMyDevices } from '@/api/devices';
 import { ListRow } from '@/components/list-row';
 import { QueryStatus } from '@/components/query-status';
 import { Screen } from '@/components/screen';
+import { Section } from '@/components/section';
 import { ThemedText } from '@/components/themed-text';
 
 export default function DevicesScreen() {
@@ -19,14 +20,19 @@ export default function DevicesScreen() {
 				isEmpty={devices.data?.length === 0}
 				emptyText="No devices yet"
 			/>
-			{devices.data?.map((d) => (
-				<ListRow
-					key={d.id}
-					title={`${d.name}${d.current ? ' (this device)' : ''}`}
-					subtitle={`${d.platform} · ${d.online ? 'online' : 'offline'} · ${d.grants.length} friend${d.grants.length === 1 ? '' : 's'} can control`}
-					onPress={() => router.push({ pathname: '/device/[id]', params: { id: d.id } })}
-				/>
-			))}
+			<Section grouped>
+				{devices.data?.map((d) => (
+					<ListRow
+						key={d.id}
+						icon="device"
+						title={`${d.name}${d.current ? ' (this device)' : ''}`}
+						subtitle={`${d.platform} · ${d.online ? 'online' : 'offline'} · ${d.grants.length} friend${d.grants.length === 1 ? '' : 's'} can control`}
+						onPress={() =>
+							router.push({ pathname: '/device/[id]', params: { id: d.id } })
+						}
+					/>
+				))}
+			</Section>
 		</Screen>
 	);
 }

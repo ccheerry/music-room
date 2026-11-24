@@ -29,7 +29,9 @@ export default function NewPlaylistScreen() {
 
 	return (
 		<Screen>
-			<ThemedText type="smallBold">Name</ThemedText>
+			<ThemedText type="smallBold" themeColor="textSecondary">
+				Name
+			</ThemedText>
 			<Input
 				accessibilityLabel="Playlist name"
 				value={name}

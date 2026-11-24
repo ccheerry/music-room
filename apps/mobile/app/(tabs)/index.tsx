@@ -4,12 +4,15 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { eventKeys, listEvents } from '@/api/events';
-import { Button } from '@/components/button';
 import { Chips } from '@/components/chips';
+import { IconButton } from '@/components/icon-button';
 import { ListRow } from '@/components/list-row';
 import { QueryStatus } from '@/components/query-status';
 import { Screen } from '@/components/screen';
+import { Section } from '@/components/section';
+import { SettingsButton } from '@/components/settings-button';
 import { Input } from '@/components/text-field';
+import { Cover } from '@/features/catalog/track-row';
 import { useDebounced } from '@/hooks/use-debounced';
 
 const SCOPES: Record<string, EventScope> = {
@@ -29,32 +32,55 @@ export default function EventsScreen() {
 	});
 
 	return (
-		<Screen>
-			<Button label="New event" onPress={() => router.push('/event/new')} />
-			<Chips
-				values={Object.keys(SCOPES)}
-				selected={(label) => SCOPES[label] === scope}
-				onPress={(label) => setScope(SCOPES[label]!)}
-			/>
+		<Screen
+			title="Events"
+			action={
+				<>
+					<IconButton
+						icon="add"
+						label="New event"
+						onPress={() => router.push('/event/new')}
+					/>
+					<SettingsButton />
+				</>
+			}
+		>
 			<Input
 				accessibilityLabel="Search events"
 				placeholder="Search events"
 				value={query}
 				onChangeText={setQuery}
+				returnKeyType="search"
+			/>
+			<Chips
+				values={Object.keys(SCOPES)}
+				selected={(label) => SCOPES[label] === scope}
+				onPress={(label) => setScope(SCOPES[label]!)}
 			/>
 			<QueryStatus
 				query={events}
 				isEmpty={events.data?.items.length === 0}
 				emptyText="No events here yet"
 			/>
-			{events.data?.items.map((e) => (
-				<ListRow
-					key={e.id}
-					title={e.name}
-					subtitle={`${e.isOwner ? 'You' : e.owner.displayName} · ${e.visibility === 'PRIVATE' ? 'private' : 'public'}${e.invited ? ' · invited' : ''}`}
-					onPress={() => router.push({ pathname: '/event/[id]', params: { id: e.id } })}
-				/>
-			))}
+			<Section>
+				{events.data?.items.map((e) => (
+					<ListRow
+						key={e.id}
+						leading={
+							<Cover
+								uri={e.coverUrl}
+								size={48}
+								icon={e.visibility === 'PRIVATE' ? 'lock' : 'events'}
+							/>
+						}
+						title={e.name}
+						subtitle={`${e.isOwner ? 'You' : e.owner.displayName} · ${e.visibility === 'PRIVATE' ? 'private' : 'public'}${e.invited ? ' · invited' : ''}`}
+						onPress={() =>
+							router.push({ pathname: '/event/[id]', params: { id: e.id } })
+						}
+					/>
+				))}
+			</Section>
 		</Screen>
 	);
 }

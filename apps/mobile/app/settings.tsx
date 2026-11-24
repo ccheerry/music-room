@@ -43,7 +43,9 @@ export default function SettingsScreen() {
 
 	return (
 		<Screen>
-			<ThemedText type="smallBold">Backend address</ThemedText>
+			<ThemedText type="smallBold" themeColor="textSecondary">
+				Backend address
+			</ThemedText>
 			<Input
 				accessibilityLabel="Backend address"
 				inputMode="url"
@@ -63,7 +65,7 @@ export default function SettingsScreen() {
 			<View style={styles.row}>
 				<Button label="Test" onPress={test} disabled={!valid || health === 'checking'} />
 				<Button label="Save" onPress={save} disabled={!valid} />
-				<Button label="Reset" onPress={reset} variant="secondary" />
+				<Button label="Reset" onPress={reset} variant="plain" />
 			</View>
 			{health && <HealthBadge status={health} />}
 			{message && (

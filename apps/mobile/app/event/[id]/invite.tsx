@@ -5,10 +5,12 @@ import { useState } from 'react';
 import { errorMessage } from '@/api/errors';
 import { eventKeys, getInvites, setInvited } from '@/api/events';
 import { getFriends } from '@/api/users';
+import { Avatar } from '@/components/avatar';
 import { Button } from '@/components/button';
 import { ListRow } from '@/components/list-row';
 import { QueryStatus } from '@/components/query-status';
 import { Screen } from '@/components/screen';
+import { Section } from '@/components/section';
 import { ThemedText } from '@/components/themed-text';
 
 export default function InviteScreen() {
@@ -26,22 +28,29 @@ export default function InviteScreen() {
 				isEmpty={friends.data?.length === 0}
 				emptyText="Add friends to invite them"
 			/>
-			{friends.data?.map((f) => {
-				const on = invited.has(f.id);
-				return (
-					<ListRow key={f.id} title={f.displayName}>
-						<Button
-							label={on ? 'Invited' : 'Invite'}
-							variant={on ? 'secondary' : 'primary'}
-							onPress={() =>
-								setInvited(id, f.id, !on).catch((err) =>
-									setError(errorMessage(err)),
-								)
-							}
-						/>
-					</ListRow>
-				);
-			})}
+			<Section grouped>
+				{friends.data?.map((f) => {
+					const on = invited.has(f.id);
+					return (
+						<ListRow
+							key={f.id}
+							leading={<Avatar name={f.displayName} />}
+							title={f.displayName}
+						>
+							<Button
+								label={on ? 'Invited' : 'Invite'}
+								size="compact"
+								variant={on ? 'secondary' : 'primary'}
+								onPress={() =>
+									setInvited(id, f.id, !on).catch((err) =>
+										setError(errorMessage(err)),
+									)
+								}
+							/>
+						</ListRow>
+					);
+				})}
+			</Section>
 		</Screen>
 	);
 }

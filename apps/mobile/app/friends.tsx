@@ -11,10 +11,12 @@ import {
 	getFriends,
 	searchUsers,
 } from '@/api/users';
+import { Avatar } from '@/components/avatar';
 import { Button } from '@/components/button';
 import { ListRow } from '@/components/list-row';
 import { QueryStatus } from '@/components/query-status';
 import { Screen } from '@/components/screen';
+import { Section } from '@/components/section';
 import { Input } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { useDebounced } from '@/hooks/use-debounced';
@@ -47,15 +49,20 @@ export default function FriendsScreen() {
 				placeholder="Search people by name"
 				value={query}
 				onChangeText={setQuery}
+				returnKeyType="search"
 			/>
-			{q.length > 0 &&
-				search.data?.items.map((user) => (
-					<ListRow
-						key={user.id}
-						title={user.displayName}
-						onPress={() => openUser(user)}
-					/>
-				))}
+			{q.length > 0 && (
+				<Section grouped>
+					{search.data?.items.map((user) => (
+						<ListRow
+							key={user.id}
+							leading={<Avatar name={user.displayName} />}
+							title={user.displayName}
+							onPress={() => openUser(user)}
+						/>
+					))}
+				</Section>
+			)}
 			{q.length > 0 && (
 				<QueryStatus
 					query={search}
@@ -65,37 +72,65 @@ export default function FriendsScreen() {
 			)}
 			{error && <ThemedText themeColor="danger">{error}</ThemedText>}
 
-			{!!requests.data?.incoming.length && <ThemedText type="smallBold">Requests</ThemedText>}
-			{requests.data?.incoming.map((user) => (
-				<ListRow key={user.id} title={user.displayName} onPress={() => openUser(user)}>
-					<Button label="Accept" onPress={() => run(() => acceptFriend(user.id))} />
-					<Button
-						label="Decline"
-						variant="secondary"
-						onPress={() => run(() => dropFriendRequest(user.id))}
-					/>
-				</ListRow>
-			))}
-			{!!requests.data?.outgoing.length && <ThemedText type="smallBold">Sent</ThemedText>}
-			{requests.data?.outgoing.map((user) => (
-				<ListRow key={user.id} title={user.displayName} onPress={() => openUser(user)}>
-					<Button
-						label="Cancel"
-						variant="secondary"
-						onPress={() => run(() => dropFriendRequest(user.id))}
-					/>
-				</ListRow>
-			))}
+			{!!requests.data?.incoming.length && (
+				<Section title="Requests" grouped>
+					{requests.data.incoming.map((user) => (
+						<ListRow
+							key={user.id}
+							leading={<Avatar name={user.displayName} />}
+							title={user.displayName}
+							onPress={() => openUser(user)}
+						>
+							<Button
+								label="Accept"
+								size="compact"
+								onPress={() => run(() => acceptFriend(user.id))}
+							/>
+							<Button
+								label="Decline"
+								size="compact"
+								variant="secondary"
+								onPress={() => run(() => dropFriendRequest(user.id))}
+							/>
+						</ListRow>
+					))}
+				</Section>
+			)}
+			{!!requests.data?.outgoing.length && (
+				<Section title="Sent" grouped>
+					{requests.data.outgoing.map((user) => (
+						<ListRow
+							key={user.id}
+							leading={<Avatar name={user.displayName} />}
+							title={user.displayName}
+							onPress={() => openUser(user)}
+						>
+							<Button
+								label="Cancel"
+								size="compact"
+								variant="secondary"
+								onPress={() => run(() => dropFriendRequest(user.id))}
+							/>
+						</ListRow>
+					))}
+				</Section>
+			)}
 
-			<ThemedText type="smallBold">Friends</ThemedText>
+			<Section title="Friends" grouped>
+				{friends.data?.map((user) => (
+					<ListRow
+						key={user.id}
+						leading={<Avatar name={user.displayName} />}
+						title={user.displayName}
+						onPress={() => openUser(user)}
+					/>
+				))}
+			</Section>
 			<QueryStatus
 				query={friends}
 				isEmpty={friends.data?.length === 0}
 				emptyText="No friends yet. Search people above."
 			/>
-			{friends.data?.map((user) => (
-				<ListRow key={user.id} title={user.displayName} onPress={() => openUser(user)} />
-			))}
 		</Screen>
 	);
 }

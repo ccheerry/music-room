@@ -6,6 +6,8 @@ import { deviceKeys, getControllable } from '@/api/devices';
 import { ListRow } from '@/components/list-row';
 import { QueryStatus } from '@/components/query-status';
 import { Screen } from '@/components/screen';
+import { Section } from '@/components/section';
+import { SettingsButton } from '@/components/settings-button';
 import { ThemedText } from '@/components/themed-text';
 
 export default function ControlScreen() {
@@ -19,7 +21,7 @@ export default function ControlScreen() {
 	);
 
 	return (
-		<Screen>
+		<Screen title="Control" action={<SettingsButton />}>
 			<ThemedText themeColor="textSecondary">
 				Devices you can control: yours and those your friends shared with you.
 			</ThemedText>
@@ -28,19 +30,22 @@ export default function ControlScreen() {
 				isEmpty={devices.data?.length === 0}
 				emptyText="Nothing to control yet"
 			/>
-			{devices.data?.map((d) => (
-				<ListRow
-					key={d.id}
-					title={d.name}
-					subtitle={`${d.owner.displayName} · ${d.online ? 'online' : 'offline'}${d.expiresAt ? ` · until ${new Date(d.expiresAt).toLocaleString()}` : ''}`}
-					onPress={() =>
-						router.push({
-							pathname: '/remote/[id]',
-							params: { id: d.id, name: d.name },
-						})
-					}
-				/>
-			))}
+			<Section grouped>
+				{devices.data?.map((d) => (
+					<ListRow
+						key={d.id}
+						icon="device"
+						title={d.name}
+						subtitle={`${d.owner.displayName} · ${d.online ? 'online' : 'offline'}${d.expiresAt ? ` · until ${new Date(d.expiresAt).toLocaleString()}` : ''}`}
+						onPress={() =>
+							router.push({
+								pathname: '/remote/[id]',
+								params: { id: d.id, name: d.name },
+							})
+						}
+					/>
+				))}
+			</Section>
 		</Screen>
 	);
 }

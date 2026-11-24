@@ -10,7 +10,8 @@ import { Button } from '@/components/button';
 import { QueryStatus } from '@/components/query-status';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
+import { Radius, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { socialEnabled } from '@/features/social/config';
 import { ProviderButton } from '@/features/social/provider-buttons';
 
@@ -20,6 +21,7 @@ const PROVIDERS: { provider: Provider; name: string }[] = [
 ];
 
 export default function LinkedAccountsScreen() {
+	const theme = useTheme();
 	const me = useQuery({ queryKey: ['me'], queryFn: getMe });
 	const [error, setError] = useState<string | null>(null);
 
@@ -48,14 +50,17 @@ export default function LinkedAccountsScreen() {
 			{PROVIDERS.map(({ provider, name }) => {
 				const linked = me.data.providers.includes(provider);
 				return (
-					<View key={provider} style={styles.row}>
-						<ThemedText type="smallBold">
+					<View
+						key={provider}
+						style={[styles.card, { backgroundColor: theme.backgroundElement }]}
+					>
+						<ThemedText type="headline">
 							{name}: {linked ? 'linked' : 'not linked'}
 						</ThemedText>
 						{linked ? (
 							<Button
 								label={`Unlink ${name}`}
-								variant="secondary"
+								variant="danger"
 								onPress={() => run(() => unlinkProvider(provider))}
 							/>
 						) : socialEnabled[provider] ? (
@@ -77,4 +82,6 @@ export default function LinkedAccountsScreen() {
 	);
 }
 
-const styles = StyleSheet.create({ row: { gap: Spacing.one } });
+const styles = StyleSheet.create({
+	card: { borderRadius: Radius.large, gap: Spacing.three - 4, padding: Spacing.three },
+});

@@ -1,34 +1,51 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
 
 import { getMe, logOut } from '@/api/auth';
-import { Button } from '@/components/button';
+import { Avatar } from '@/components/avatar';
+import { ListRow } from '@/components/list-row';
 import { QueryStatus } from '@/components/query-status';
 import { Screen } from '@/components/screen';
+import { Section } from '@/components/section';
+import { SettingsButton } from '@/components/settings-button';
 import { ThemedText } from '@/components/themed-text';
+import { Spacing } from '@/constants/theme';
 import { ProfileForm } from '@/features/profile/profile-form';
 
-function Account({ email }: { email?: string }) {
+function Account({ name, email }: { name?: string; email?: string }) {
 	return (
 		<>
-			{email && <ThemedText themeColor="textSecondary">{email}</ThemedText>}
-			<Button label="Friends" variant="secondary" onPress={() => router.push('/friends')} />
-			<Button
-				label="My devices"
-				variant="secondary"
-				onPress={() => router.push('/devices')}
-			/>
-			<Button
-				label="Linked accounts"
-				variant="secondary"
-				onPress={() => router.push('/linked-accounts')}
-			/>
-			<Button
-				label="Change password"
-				variant="secondary"
-				onPress={() => router.push('/change-password')}
-			/>
-			<Button label="Log out" variant="secondary" onPress={logOut} />
+			{name && (
+				<View style={styles.identity}>
+					<Avatar name={name} size={64} self />
+					<View style={styles.names}>
+						<ThemedText type="subtitle" numberOfLines={1}>
+							{name}
+						</ThemedText>
+						{email && (
+							<ThemedText themeColor="textSecondary" numberOfLines={1}>
+								{email}
+							</ThemedText>
+						)}
+					</View>
+				</View>
+			)}
+			<Section grouped>
+				<ListRow icon="people" title="Friends" onPress={() => router.push('/friends')} />
+				<ListRow icon="device" title="My devices" onPress={() => router.push('/devices')} />
+				<ListRow
+					icon="link"
+					title="Linked accounts"
+					onPress={() => router.push('/linked-accounts')}
+				/>
+				<ListRow
+					icon="key"
+					title="Change password"
+					onPress={() => router.push('/change-password')}
+				/>
+				<ListRow icon="logout" title="Log out" destructive onPress={logOut} />
+			</Section>
 		</>
 	);
 }
@@ -37,11 +54,23 @@ export default function ProfileScreen() {
 	const me = useQuery({ queryKey: ['me'], queryFn: getMe });
 	if (!me.data) {
 		return (
-			<Screen>
+			<Screen title="Profile" action={<SettingsButton />}>
 				<Account />
 				<QueryStatus query={me} />
 			</Screen>
 		);
 	}
-	return <ProfileForm me={me.data} header={<Account email={me.data.email} />} />;
+	return (
+		<ProfileForm
+			me={me.data}
+			title="Profile"
+			action={<SettingsButton />}
+			header={<Account name={me.data.displayName} email={me.data.email} />}
+		/>
+	);
 }
+
+const styles = StyleSheet.create({
+	identity: { alignItems: 'center', flexDirection: 'row', gap: Spacing.three },
+	names: { flex: 1 },
+});

@@ -1,23 +1,47 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { DarkTheme, DefaultTheme, Link, Stack, ThemeProvider } from 'expo-router';
-import { useEffect } from 'react';
-import { StyleSheet, useColorScheme } from 'react-native';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useMemo } from 'react';
+import { StyleSheet, useWindowDimensions } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { queryClient } from '@/api/query-client';
-import { ThemedText } from '@/components/themed-text';
+import { SettingsButton } from '@/components/settings-button';
+import { Colors } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { startSocket } from '@/realtime/socket';
 import { useSession } from '@/stores/session';
 import { wipeOnSignOut } from '@/stores/wipe-on-sign-out';
 
-const settingsLink = () => (
-	<Link href="/settings">
-		<ThemedText type="linkPrimary">Settings</ThemedText>
-	</Link>
-);
+const settingsButton = () => <SettingsButton />;
+
+// Navigation chrome (headers, tab bar, screen ground) painted from the app palette.
+function useNavigationTheme() {
+	const dark = useColorScheme() === 'dark';
+	return useMemo(() => {
+		const base = dark ? DarkTheme : DefaultTheme;
+		const c = Colors[dark ? 'dark' : 'light'];
+		return {
+			dark,
+			theme: {
+				...base,
+				colors: {
+					...base.colors,
+					primary: c.accent,
+					background: c.background,
+					card: c.background,
+					text: c.text,
+					border: c.separator,
+				},
+			},
+		};
+	}, [dark]);
+}
 
 export default function RootLayout() {
-	const colorScheme = useColorScheme();
+	const { dark, theme } = useNavigationTheme();
+	// On tablets the body is a centred column: the title follows it.
+	const wide = useWindowDimensions().width >= 600;
 	const status = useSession((s) => s.status);
 
 	useEffect(() => {
@@ -32,8 +56,16 @@ export default function RootLayout() {
 	return (
 		<GestureHandlerRootView style={StyleSheet.absoluteFill}>
 			<QueryClientProvider client={queryClient}>
-				<ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-					<Stack screenOptions={{ headerRight: settingsLink }}>
+				<ThemeProvider value={theme}>
+					<StatusBar style={dark ? 'light' : 'dark'} />
+					<Stack
+						screenOptions={{
+							headerShadowVisible: false,
+							headerBackButtonDisplayMode: 'minimal',
+							headerTitleStyle: { fontWeight: '600' },
+							headerTitleAlign: wide ? 'center' : undefined,
+						}}
+					>
 						{/* Explicit targets: the default picks the first free route by file name. */}
 						<Stack.Protected guard={signedIn} redirectTo="/welcome">
 							<Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -76,26 +108,39 @@ export default function RootLayout() {
 							/>
 						</Stack.Protected>
 						<Stack.Protected guard={!signedIn} redirectTo="/">
-							<Stack.Screen name="welcome" options={{ title: 'Welcome' }} />
-							<Stack.Screen name="log-in" options={{ title: 'Log in' }} />
-							<Stack.Screen name="sign-up" options={{ title: 'Create an account' }} />
+							<Stack.Screen
+								name="welcome"
+								options={{
+									title: '',
+									headerTransparent: true,
+									headerRight: settingsButton,
+								}}
+							/>
+							<Stack.Screen
+								name="log-in"
+								options={{ headerRight: settingsButton, title: 'Log in' }}
+							/>
+							<Stack.Screen
+								name="sign-up"
+								options={{
+									headerRight: settingsButton,
+									title: 'Create an account',
+								}}
+							/>
 							<Stack.Screen
 								name="check-inbox"
-								options={{ title: 'Check your inbox' }}
+								options={{ headerRight: settingsButton, title: 'Check your inbox' }}
 							/>
 							<Stack.Screen
 								name="forgot-password"
-								options={{ title: 'Forgot password' }}
+								options={{ headerRight: settingsButton, title: 'Forgot password' }}
 							/>
 							<Stack.Screen
 								name="account-exists"
-								options={{ title: 'Account exists' }}
+								options={{ headerRight: settingsButton, title: 'Account exists' }}
 							/>
 						</Stack.Protected>
-						<Stack.Screen
-							name="settings"
-							options={{ title: 'Settings', headerRight: undefined }}
-						/>
+						<Stack.Screen name="settings" options={{ title: 'Settings' }} />
 						<Stack.Screen name="verify" options={{ title: 'Confirm email' }} />
 						<Stack.Screen name="reset" options={{ title: 'New password' }} />
 					</Stack>

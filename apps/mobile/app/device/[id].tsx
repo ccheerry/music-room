@@ -5,10 +5,12 @@ import { useState } from 'react';
 import { deviceKeys, getMyDevices, removeDevice, renameDevice, setGrant } from '@/api/devices';
 import { errorMessage } from '@/api/errors';
 import { getFriends } from '@/api/users';
+import { Avatar } from '@/components/avatar';
 import { Button } from '@/components/button';
 import { ListRow } from '@/components/list-row';
 import { QueryStatus } from '@/components/query-status';
 import { Screen } from '@/components/screen';
+import { Section } from '@/components/section';
 import { Input } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 
@@ -42,12 +44,13 @@ export default function DeviceScreen() {
 
 	return (
 		<Screen>
-			<ThemedText type="smallBold">Name</ThemedText>
-			<Input
-				accessibilityLabel="Device name"
-				value={name ?? device.name}
-				onChangeText={setName}
-			/>
+			<Section title="Name">
+				<Input
+					accessibilityLabel="Device name"
+					value={name ?? device.name}
+					onChangeText={setName}
+				/>
+			</Section>
 			<Button
 				label="Rename"
 				variant="secondary"
@@ -55,46 +58,52 @@ export default function DeviceScreen() {
 				onPress={() => run(() => renameDevice(id, name!.trim()))}
 			/>
 
-			<ThemedText type="smallBold">Friends who can control it</ThemedText>
-			<Input
-				accessibilityLabel="Grant for hours"
-				placeholder="For how many hours (empty: no limit)"
-				value={hours}
-				onChangeText={setHours}
-				inputMode="decimal"
-			/>
+			<Section title="Friends who can control it">
+				<Input
+					accessibilityLabel="Grant for hours"
+					placeholder="For how many hours (empty: no limit)"
+					value={hours}
+					onChangeText={setHours}
+					inputMode="decimal"
+				/>
+			</Section>
 			<QueryStatus
 				query={friends}
 				isEmpty={friends.data?.length === 0}
 				emptyText="Add friends first"
 			/>
-			{friends.data?.map((f) => {
-				const g = grants.get(f.id);
-				return (
-					<ListRow
-						key={f.id}
-						title={f.displayName}
-						subtitle={
-							g
-								? g.expiresAt
-									? `until ${new Date(g.expiresAt).toLocaleString()}`
-									: 'no time limit'
-								: undefined
-						}
-					>
-						<Button
-							label={g ? 'Revoke' : 'Allow'}
-							variant={g ? 'secondary' : 'primary'}
-							onPress={() => run(() => setGrant(id, f.id, !g, expiryIn(hours)))}
-						/>
-					</ListRow>
-				);
-			})}
+			<Section grouped>
+				{friends.data?.map((f) => {
+					const g = grants.get(f.id);
+					return (
+						<ListRow
+							key={f.id}
+							leading={<Avatar name={f.displayName} />}
+							title={f.displayName}
+							subtitle={
+								g
+									? g.expiresAt
+										? `until ${new Date(g.expiresAt).toLocaleString()}`
+										: 'no time limit'
+									: undefined
+							}
+						>
+							<Button
+								label={g ? 'Revoke' : 'Allow'}
+								size="compact"
+								variant={g ? 'secondary' : 'primary'}
+								onPress={() => run(() => setGrant(id, f.id, !g, expiryIn(hours)))}
+							/>
+						</ListRow>
+					);
+				})}
+			</Section>
 			{error && <ThemedText themeColor="danger">{error}</ThemedText>}
 			{!device.current && (
 				<Button
 					label="Remove this device"
-					variant="secondary"
+					icon="trash"
+					variant="danger"
 					onPress={() =>
 						run(async () => {
 							await removeDevice(id);

@@ -6,8 +6,10 @@ import { useState } from 'react';
 import { errorMessage } from '@/api/errors';
 import { eventKeys, getEvent, getEventState, skipTrack, unvote, vote } from '@/api/events';
 import { Button } from '@/components/button';
+import { IconButton } from '@/components/icon-button';
 import { QueryStatus } from '@/components/query-status';
 import { Screen } from '@/components/screen';
+import { Section } from '@/components/section';
 import { ThemedText } from '@/components/themed-text';
 import { EventQueue } from '@/features/events/event-queue';
 import { LICENSE_LABELS } from '@/features/events/labels';
@@ -66,7 +68,25 @@ export default function EventScreen() {
 	const e = event.data;
 	return (
 		<Screen>
-			<Stack.Screen options={{ title: e?.name ?? 'Event' }} />
+			<Stack.Screen
+				options={{
+					title: e?.name ?? 'Event',
+					headerRight: e?.isOwner
+						? () => (
+								<IconButton
+									icon="edit"
+									label="Edit event"
+									onPress={() =>
+										router.push({
+											pathname: '/event/[id]/edit',
+											params: { id },
+										})
+									}
+								/>
+							)
+						: undefined,
+				}}
+			/>
 			<ConnectionBanner />
 			{e && (
 				<ThemedText type="small" themeColor="textSecondary">
@@ -75,17 +95,27 @@ export default function EventScreen() {
 					{e.isOwner ? ' · this phone plays the music' : ''}
 				</ThemedText>
 			)}
-			<NowPlayingCard current={state.data?.current ?? null} />
-			{e?.canSkip && (
-				<Button
-					label="Skip track"
-					variant="secondary"
-					onPress={() => run(() => skipTrack(id, state.data?.current?.entryId ?? null))}
+			<Section title="Now playing">
+				<NowPlayingCard
+					current={state.data?.current ?? null}
+					action={
+						e?.canSkip && (
+							<IconButton
+								icon="next"
+								label="Skip track"
+								size={26}
+								onPress={() =>
+									run(() => skipTrack(id, state.data?.current?.entryId ?? null))
+								}
+							/>
+						)
+					}
 				/>
-			)}
+			</Section>
 			{e?.canVote ? (
 				<Button
 					label="Suggest a track"
+					icon="add"
 					onPress={() => router.push({ pathname: '/event/[id]/suggest', params: { id } })}
 				/>
 			) : (
@@ -96,22 +126,16 @@ export default function EventScreen() {
 				)
 			)}
 			{error && <ThemedText themeColor="danger">{error}</ThemedText>}
-			<ThemedText type="smallBold">Up next</ThemedText>
-			{state.data && (
-				<EventQueue
-					queue={state.data.queue}
-					myVotes={myVotes.data ?? []}
-					canVote={!!e?.canVote}
-					onVote={onVote}
-				/>
-			)}
-			{e?.isOwner && (
-				<Button
-					label="Edit event"
-					variant="secondary"
-					onPress={() => router.push({ pathname: '/event/[id]/edit', params: { id } })}
-				/>
-			)}
+			<Section title="Up next">
+				{state.data && (
+					<EventQueue
+						queue={state.data.queue}
+						myVotes={myVotes.data ?? []}
+						canVote={!!e?.canVote}
+						onVote={onVote}
+					/>
+				)}
+			</Section>
 		</Screen>
 	);
 }
