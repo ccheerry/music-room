@@ -1,13 +1,14 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, useWindowDimensions } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { queryClient } from '@/api/query-client';
 import { SettingsButton } from '@/components/settings-button';
 import { Colors } from '@/constants/theme';
+import { startOffline } from '@/features/offline/start';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { startSocket } from '@/realtime/socket';
 import { useSession } from '@/stores/session';
@@ -43,14 +44,20 @@ export default function RootLayout() {
 	// On tablets the body is a centred column: the title follows it.
 	const wide = useWindowDimensions().width >= 600;
 	const status = useSession((s) => s.status);
+	const [cacheReady, setCacheReady] = useState(false);
 
 	useEffect(() => {
 		useSession.getState().restore();
 		startSocket();
-		return wipeOnSignOut();
+		const stopOffline = startOffline(() => setCacheReady(true));
+		const stopWipe = wipeOnSignOut();
+		return () => {
+			stopOffline();
+			stopWipe();
+		};
 	}, []);
 
-	if (status === 'loading') return null;
+	if (status === 'loading' || !cacheReady) return null;
 	const signedIn = status === 'signedIn';
 
 	return (

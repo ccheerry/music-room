@@ -16,6 +16,7 @@ import { LICENSE_LABELS } from '@/features/events/labels';
 import { currentCoords } from '@/features/events/location';
 import { NowPlayingCard } from '@/features/events/now-playing';
 import { useEventPlayback } from '@/features/events/use-event-playback';
+import { useOnline } from '@/features/offline/online';
 import { ConnectionBanner } from '@/realtime/connection-banner';
 import { useRoom } from '@/realtime/use-room';
 
@@ -29,6 +30,8 @@ export default function EventScreen() {
 		staleTime: Infinity,
 	});
 	const [error, setError] = useState<string | null>(null);
+	// Votes must be live: offline the queue is shown read-only.
+	const online = useOnline();
 
 	useRoom<EventState>({
 		kind: 'event',
@@ -87,7 +90,7 @@ export default function EventScreen() {
 						: undefined,
 				}}
 			/>
-			<ConnectionBanner />
+			<ConnectionBanner syncedAt={state.dataUpdatedAt || undefined} />
 			{e && (
 				<ThemedText type="small" themeColor="textSecondary">
 					{e.isOwner ? 'Your event' : `By ${e.owner.displayName}`} ·{' '}
@@ -112,7 +115,11 @@ export default function EventScreen() {
 					}
 				/>
 			</Section>
-			{e?.canVote ? (
+			{e?.canVote && !online ? (
+				<ThemedText themeColor="textSecondary">
+					Voting needs a connection: votes count only when the server receives them.
+				</ThemedText>
+			) : e?.canVote ? (
 				<Button
 					label="Suggest a track"
 					icon="add"
@@ -131,7 +138,7 @@ export default function EventScreen() {
 					<EventQueue
 						queue={state.data.queue}
 						myVotes={myVotes.data ?? []}
-						canVote={!!e?.canVote}
+						canVote={!!e?.canVote && online}
 						onVote={onVote}
 					/>
 				)}

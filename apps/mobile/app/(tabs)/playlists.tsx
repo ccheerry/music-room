@@ -14,6 +14,7 @@ import { SettingsButton } from '@/components/settings-button';
 import { Input } from '@/components/text-field';
 import { Cover } from '@/features/catalog/track-row';
 import { useDebounced } from '@/hooks/use-debounced';
+import { ConnectionBanner } from '@/realtime/connection-banner';
 
 const SCOPES: Record<string, PlaylistScope> = {
 	All: 'all',
@@ -45,6 +46,7 @@ export default function PlaylistsScreen() {
 				</>
 			}
 		>
+			<ConnectionBanner syncedAt={list.dataUpdatedAt || undefined} />
 			<Input
 				accessibilityLabel="Search playlists"
 				placeholder="Search playlists"

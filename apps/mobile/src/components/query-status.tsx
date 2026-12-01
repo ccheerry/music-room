@@ -9,6 +9,9 @@ interface QueryLike {
 	isLoading: boolean;
 	isError: boolean;
 	error: unknown;
+	// Offline with nothing cached: the query waits for the connection.
+	isPaused?: boolean;
+	isPending?: boolean;
 }
 
 interface QueryStatusProps {
@@ -25,6 +28,12 @@ export function QueryStatus({ query, isEmpty, emptyText }: QueryStatusProps) {
 			<View style={styles.box}>
 				<ActivityIndicator accessibilityLabel="Loading" color={theme.accent} />
 			</View>
+		);
+	if (query.isPaused && query.isPending)
+		return (
+			<ThemedText themeColor="textSecondary" style={styles.text}>
+				Offline. This was not loaded on this device yet; it appears once back online.
+			</ThemedText>
 		);
 	if (query.isError)
 		return (

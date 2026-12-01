@@ -80,3 +80,37 @@ jest.mock('react-native-maps', () => {
 	}
 	return { __esModule: true, default: MapView, Marker: Stub, Circle: Stub };
 });
+
+// App file system in memory: a File exists once downloaded to, a Directory while it holds one.
+jest.mock('expo-file-system', () => {
+	const files = new Set<string>();
+	const join = (...parts: (string | { uri: string })[]) =>
+		parts.map((p) => (typeof p === 'string' ? p : p.uri)).join('/');
+	class Directory {
+		uri: string;
+		constructor(...parts: (string | { uri: string })[]) {
+			this.uri = join(...parts);
+		}
+		get exists() {
+			return [...files].some((f) => f.startsWith(`${this.uri}/`));
+		}
+		create() {}
+		delete() {
+			for (const f of [...files]) if (f.startsWith(`${this.uri}/`)) files.delete(f);
+		}
+	}
+	class File {
+		uri: string;
+		constructor(...parts: (string | { uri: string })[]) {
+			this.uri = join(...parts);
+		}
+		get exists() {
+			return files.has(this.uri);
+		}
+		static downloadFileAsync = jest.fn(async (_url: string, dest: File) => {
+			files.add(dest.uri);
+			return dest;
+		});
+	}
+	return { Directory, File, Paths: { document: { uri: 'file:///documents' } } };
+});

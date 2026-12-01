@@ -3,6 +3,7 @@ import { type AudioPlayer, type AudioStatus, createAudioPlayer } from 'expo-audi
 import { create } from 'zustand';
 
 import { getTrack } from '@/api/catalog';
+import { localPreview } from '@/features/offline/downloads';
 
 type LoadOptions = {
 	startMs?: number;
@@ -107,7 +108,10 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
 
 // Preview links expire minutes after Deezer signs them: stored tracks (playlists, old
 // search results) are asked again right before playing.
+// A downloaded preview plays from the device, with or without a connection.
 export async function loadFresh(track: Track, options?: LoadOptions): Promise<void> {
+	const local = localPreview(track.id);
+	if (local) return usePlayer.getState().load({ ...track, previewUrl: local }, options);
 	const mine = ++generation;
 	const fresh = await getTrack(track.id).catch(() => track);
 	if (mine === generation) usePlayer.getState().load(fresh, options);

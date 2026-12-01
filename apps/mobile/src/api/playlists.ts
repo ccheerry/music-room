@@ -9,9 +9,12 @@ import {
 	type UpdatePlaylistBody,
 } from '@music-room/shared';
 
+import { onlineManager } from '@tanstack/react-query';
+
 import { request } from '@/api/client';
 import { ApiError } from '@/api/errors';
 import { queryClient } from '@/api/query-client';
+import { newOpId, type QueuedOp, useOutbox } from '@/features/offline/outbox';
 import { applyOp, type PlaylistOp } from '@/features/playlists/apply-op';
 import { patchState } from '@/realtime/patch-state';
 
@@ -64,13 +67,15 @@ export async function setMember(id: string, userId: string, member: boolean) {
 	await queryClient.invalidateQueries({ queryKey: playlistKeys.members(id) });
 }
 
-function send(id: string, op: PlaylistOp) {
+function send(id: string, op: PlaylistOp, opId: string) {
+	const headers = { 'Idempotency-Key': opId };
 	if (op.kind === 'add') {
 		return request(
 			`/playlists/${id}/entries`,
 			{
 				method: 'POST',
 				body: { deezerId: op.track.id, afterEntryId: op.afterEntryId },
+				headers,
 				auth: true,
 			},
 			PlaylistState,
@@ -80,29 +85,40 @@ function send(id: string, op: PlaylistOp) {
 	return op.kind === 'move'
 		? request(
 				path,
-				{ method: 'PATCH', body: { afterEntryId: op.afterEntryId }, auth: true },
+				{ method: 'PATCH', body: { afterEntryId: op.afterEntryId }, headers, auth: true },
 				PlaylistState,
 			)
-		: request(path, { method: 'DELETE', auth: true }, PlaylistState);
+		: request(path, { method: 'DELETE', headers, auth: true }, PlaylistState);
 }
 
-export type EditResult = 'ok' | 'stale';
+export type EditResult = 'ok' | 'stale' | 'queued';
+
+const RETRY_MS = 5000;
+
+function queue(item: QueuedOp): EditResult {
+	useOutbox.getState().enqueue(item);
+	// Online but the answer was lost: try again shortly; offline, the reconnect replays it.
+	if (onlineManager.isOnline()) setTimeout(() => void replayOutbox(), RETRY_MS);
+	return 'queued';
+}
 
 // Optimistic edit: shown at once, replaced by the server answer, rolled back on failure.
-// A 409 STALE brings the current order, which replaces the cache.
+// A 409 STALE brings the current order, which replaces the cache. Offline, or when no answer
+// came back, the edit waits in the outbox and keeps its optimistic place.
 export async function editPlaylist(id: string, op: PlaylistOp): Promise<EditResult> {
 	const key = playlistKeys.entries(id);
 	await queryClient.cancelQueries({ queryKey: key });
 	const snapshot = queryClient.getQueryData<PlaylistState>(key);
 	if (snapshot) queryClient.setQueryData(key, applyOp(snapshot, op));
+	const item = { opId: newOpId(), playlistId: id, op };
+	if (!onlineManager.isOnline()) return queue(item);
 	try {
-		patchState(queryClient, key, await send(id, op));
+		patchState(queryClient, key, await send(id, op, item.opId));
 		return 'ok';
 	} catch (err) {
-		const stale =
-			err instanceof ApiError && err.status === 409
-				? StaleResponse.safeParse(err.body)
-				: null;
+		// Maybe applied, maybe not: the idempotency key makes the replay safe either way.
+		if (!(err instanceof ApiError)) return queue(item);
+		const stale = err.status === 409 ? StaleResponse.safeParse(err.body) : null;
 		if (stale?.success) {
 			queryClient.setQueryData(key, stale.data.state);
 			return 'stale';
@@ -114,3 +130,36 @@ export async function editPlaylist(id: string, op: PlaylistOp): Promise<EditResu
 		throw err;
 	}
 }
+
+// Server still unreachable or busy: the edit is kept for the next attempt.
+const retryLater = (err: unknown) =>
+	!(err instanceof ApiError) || err.status >= 500 || err.status === 429;
+
+async function replay(): Promise<void> {
+	const outbox = useOutbox.getState();
+	const touched = new Set<string>();
+	let failed = 0;
+	for (const item of outbox.ops) {
+		if (!onlineManager.isOnline()) break;
+		try {
+			const state = await send(item.playlistId, item.op, item.opId);
+			patchState(queryClient, playlistKeys.entries(item.playlistId), state);
+		} catch (err) {
+			if (retryLater(err)) break;
+			// Refused (entry removed meanwhile, rights lost…): dropped, the user is told.
+			failed++;
+		}
+		touched.add(item.playlistId);
+		useOutbox.getState().remove(item.opId);
+	}
+	if (failed > 0) useOutbox.getState().reportFailed(failed);
+	await Promise.all(
+		[...touched].map((id) =>
+			queryClient.invalidateQueries({ queryKey: playlistKeys.entries(id) }),
+		),
+	);
+}
+
+// Sends the queued edits in order, one at a time; a second call joins the running one.
+let replaying: Promise<void> | null = null;
+export const replayOutbox = () => (replaying ??= replay().finally(() => (replaying = null)));

@@ -1,6 +1,9 @@
 import type { PlaylistEntry, PlaylistState, Track } from '@music-room/shared';
 
-import { playlistKeys, editPlaylist } from '@/api/playlists';
+import { onlineManager } from '@tanstack/react-query';
+
+import { playlistKeys, editPlaylist, replayOutbox } from '@/api/playlists';
+import { useOutbox } from '@/features/offline/outbox';
 import { queryClient } from '@/api/query-client';
 import { afterForDown, afterForDrop, afterForUp, applyOp } from '@/features/playlists/apply-op';
 import { useSession } from '@/stores/session';
@@ -92,6 +95,8 @@ describe('editPlaylist', () => {
 	const key = playlistKeys.entries(STATE.playlistId);
 
 	beforeEach(async () => {
+		onlineManager.setOnline(true);
+		useOutbox.getState().clear();
 		queryClient.clear();
 		queryClient.setQueryData(key, STATE);
 		await useSession.getState().signIn({ accessToken: 'a', refreshToken: 'r', expiresIn: 900 });
@@ -118,12 +123,29 @@ describe('editPlaylist', () => {
 		expect(queryClient.getQueryData<PlaylistState>(key)?.version).toBe(4);
 	});
 
-	it('rolls back when the request fails', async () => {
-		globalThis.fetch = jest.fn().mockRejectedValue(new TypeError('Network request failed'));
+	it('rolls back when the server refuses the change', async () => {
+		globalThis.fetch = jest
+			.fn()
+			.mockResolvedValue(reply(403, { error: { code: 'CANNOT_EDIT', message: 'x' } }));
 		await expect(
 			editPlaylist(STATE.playlistId, { kind: 'remove', entryId: A }),
 		).rejects.toThrow();
 		expect(ids(queryClient.getQueryData(key))).toEqual([A, B, C]);
+	});
+
+	it('keeps the change and queues it when no answer comes back', async () => {
+		// The retry scheduled after queueing is not run here.
+		jest.useFakeTimers();
+		globalThis.fetch = jest.fn().mockRejectedValue(new TypeError('Network request failed'));
+		expect(await editPlaylist(STATE.playlistId, { kind: 'remove', entryId: A })).toBe('queued');
+		expect(ids(queryClient.getQueryData(key))).toEqual([B, C]);
+		const [queued] = useOutbox.getState().ops;
+		expect(queued).toMatchObject({ playlistId: STATE.playlistId, op: { kind: 'remove' } });
+		// The same key was sent with the lost request: the replay cannot apply it twice.
+		const headers = (globalThis.fetch as jest.Mock).mock.calls[0][1].headers;
+		expect(headers['Idempotency-Key']).toBe(queued!.opId);
+		jest.clearAllTimers();
+		jest.useRealTimers();
 	});
 
 	it('replaces the cache with the state sent on 409 STALE', async () => {
@@ -135,5 +157,88 @@ describe('editPlaylist', () => {
 			);
 		expect(await editPlaylist(STATE.playlistId, { kind: 'remove', entryId: A })).toBe('stale');
 		expect(queryClient.getQueryData(key)).toEqual(current);
+	});
+});
+
+describe('offline outbox', () => {
+	const key = playlistKeys.entries(STATE.playlistId);
+	const ok = (state: PlaylistState) => reply(200, state);
+
+	beforeEach(async () => {
+		jest.useRealTimers();
+		useOutbox.getState().clear();
+		queryClient.clear();
+		queryClient.setQueryData(key, STATE);
+		await useSession.getState().signIn({ accessToken: 'a', refreshToken: 'r', expiresIn: 900 });
+		onlineManager.setOnline(false);
+	});
+
+	afterAll(() => onlineManager.setOnline(true));
+
+	it('applies edits locally and sends nothing while offline', async () => {
+		const fetchMock = jest.fn();
+		globalThis.fetch = fetchMock;
+		await editPlaylist(STATE.playlistId, { kind: 'move', entryId: C, afterEntryId: null });
+		await editPlaylist(STATE.playlistId, { kind: 'remove', entryId: B });
+		expect(ids(queryClient.getQueryData(key))).toEqual([C, A]);
+		expect(useOutbox.getState().ops.map((o) => o.op.kind)).toEqual(['move', 'remove']);
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it('replays the queue in order with each key once back online', async () => {
+		await editPlaylist(STATE.playlistId, { kind: 'move', entryId: C, afterEntryId: null });
+		await editPlaylist(STATE.playlistId, { kind: 'remove', entryId: B });
+		const keys = useOutbox.getState().ops.map((o) => o.opId);
+		const fetchMock = jest
+			.fn()
+			.mockResolvedValueOnce(ok({ ...STATE, version: 4 }))
+			.mockResolvedValue(ok({ ...STATE, version: 5, entries: [entry(C, 3), entry(A, 1)] }));
+		globalThis.fetch = fetchMock;
+
+		onlineManager.setOnline(true);
+		await replayOutbox();
+
+		const sent = fetchMock.mock.calls
+			.filter(([, init]) => init?.method !== undefined && init.method !== 'GET')
+			.map(([url, init]) => [
+				init.method,
+				url.split('/').pop(),
+				init.headers['Idempotency-Key'],
+			]);
+		expect(sent).toEqual([
+			['PATCH', C, keys[0]],
+			['DELETE', B, keys[1]],
+		]);
+		expect(useOutbox.getState().ops).toEqual([]);
+		expect(useOutbox.getState().failed).toBe(0);
+	});
+
+	it('drops what the server refuses and reports how many', async () => {
+		await editPlaylist(STATE.playlistId, { kind: 'remove', entryId: A });
+		await editPlaylist(STATE.playlistId, { kind: 'remove', entryId: B });
+		globalThis.fetch = jest
+			.fn()
+			.mockResolvedValueOnce(
+				reply(409, { error: { code: 'STALE', message: 'x' }, state: STATE }),
+			)
+			.mockResolvedValue(ok({ ...STATE, version: 9, entries: [entry(A, 1)] }));
+
+		onlineManager.setOnline(true);
+		await replayOutbox();
+
+		expect(useOutbox.getState().ops).toEqual([]);
+		expect(useOutbox.getState().failed).toBe(1);
+	});
+
+	it('keeps the rest of the queue while the server stays unreachable', async () => {
+		await editPlaylist(STATE.playlistId, { kind: 'remove', entryId: A });
+		await editPlaylist(STATE.playlistId, { kind: 'remove', entryId: B });
+		globalThis.fetch = jest.fn().mockRejectedValue(new TypeError('Network request failed'));
+
+		onlineManager.setOnline(true);
+		await replayOutbox();
+
+		expect(useOutbox.getState().ops).toHaveLength(2);
+		expect(useOutbox.getState().failed).toBe(0);
 	});
 });

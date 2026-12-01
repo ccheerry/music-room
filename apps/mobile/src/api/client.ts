@@ -52,14 +52,16 @@ export async function checkHealth(baseUrl: string): Promise<HealthStatus> {
 type ApiRequest = {
 	method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 	body?: unknown;
+	headers?: Record<string, string>;
 	auth?: boolean;
 };
 
-const send = (path: string, { method = 'GET', body }: ApiRequest, token?: string | null) =>
+const send = (path: string, { method = 'GET', body, headers }: ApiRequest, token?: string | null) =>
 	apiFetch(path, {
 		method,
 		body: body === undefined ? undefined : JSON.stringify(body),
 		headers: {
+			...headers,
 			...(body !== undefined && { 'Content-Type': 'application/json' }),
 			...(token && { Authorization: `Bearer ${token}` }),
 		},

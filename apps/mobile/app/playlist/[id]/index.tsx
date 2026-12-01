@@ -14,6 +14,13 @@ import { Screen } from '@/components/screen';
 import { Section } from '@/components/section';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
+import {
+	downloadsAvailable,
+	downloadTracks,
+	isDownloaded,
+	useDownloads,
+} from '@/features/offline/downloads';
+import { useOnline } from '@/features/offline/online';
 import type { PlaylistOp } from '@/features/playlists/apply-op';
 import { EDIT_LABELS } from '@/features/playlists/labels';
 import { PlaylistEntries } from '@/features/playlists/playlist-entries';
@@ -43,15 +50,30 @@ export default function PlaylistScreen() {
 		},
 	});
 
+	const online = useOnline();
+	const files = useDownloads((s) => s.files);
+	const progress = useDownloads((s) => s.progress);
+
 	const edit = (op: PlaylistOp) => {
 		setNotice(null);
 		editPlaylist(id, op)
-			.then(
-				(result) =>
-					result === 'stale' &&
-					setNotice({ error: false, text: 'Playlist changed, updated' }),
-			)
+			.then((result) => {
+				if (result === 'stale')
+					setNotice({ error: false, text: 'Playlist changed, updated' });
+				if (result === 'queued')
+					setNotice({
+						error: false,
+						text: 'Saved on this device, sent once back online',
+					});
+			})
 			.catch((err) => setNotice({ error: true, text: errorMessage(err) }));
+	};
+
+	const download = async () => {
+		setNotice(null);
+		const failed = await downloadTracks(list.map((e) => e.track));
+		if (failed > 0)
+			setNotice({ error: true, text: `${failed} preview(s) could not be downloaded` });
 	};
 
 	const p = playlist.data;
@@ -67,7 +89,7 @@ export default function PlaylistScreen() {
 	return (
 		<Screen reorderable>
 			<Stack.Screen options={{ title: p?.name ?? 'Playlist' }} />
-			<ConnectionBanner />
+			<ConnectionBanner syncedAt={entries.dataUpdatedAt || undefined} />
 			{p && (
 				<ThemedText type="small" themeColor="textSecondary">
 					{p.isOwner ? 'Your playlist' : `By ${p.owner.displayName}`} ·{' '}
@@ -127,6 +149,30 @@ export default function PlaylistScreen() {
 				/>
 			</Section>
 			<Section grouped>
+				{downloadsAvailable && list.length > 0 && (
+					<ListRow
+						icon={
+							isDownloaded(
+								list.map((e) => e.track),
+								files,
+							)
+								? 'downloaded'
+								: 'download'
+						}
+						title={
+							progress
+								? `Downloading ${progress.done + 1} of ${progress.total}…`
+								: isDownloaded(
+											list.map((e) => e.track),
+											files,
+									  )
+									? 'Available offline'
+									: 'Download for offline'
+						}
+						subtitle="Previews play without a connection"
+						onPress={progress || !online ? undefined : download}
+					/>
+				)}
 				<ListRow
 					icon="people"
 					title={p?.isOwner ? 'Members and settings' : 'Members'}
