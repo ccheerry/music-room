@@ -6,3 +6,6 @@ export function createPrisma(databaseUrl: string): PrismaClient {
 }
 
 export type { PrismaClient };
+// Client of an interactive transaction; Db is either.
+export type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];
+export type Db = PrismaClient | Tx;

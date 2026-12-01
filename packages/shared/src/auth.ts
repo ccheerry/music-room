@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Plan } from './plans.js';
 import { Provider } from './social.js';
 import { SelfUser } from './users.js';
 
@@ -61,6 +62,7 @@ export type TokenPair = z.infer<typeof TokenPair>;
 export const MeResponse = SelfUser.extend({
 	hasPassword: z.boolean(),
 	providers: z.array(Provider),
+	plan: Plan,
 });
 export type MeResponse = z.infer<typeof MeResponse>;
 

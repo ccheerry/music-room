@@ -17,6 +17,7 @@ model User {
   friendsInfo     Json      @default("{}")
   privateInfo     Json      @default("{}")
   musicPrefs      String[]  @default([])
+  plan            Plan      @default(FREE)
   createdAt       DateTime  @default(now())
 
   refreshTokens RefreshToken[]
@@ -36,6 +37,11 @@ model User {
   controlGrants ControlGrant[]
 
   @@index([displayName])
+}
+
+enum Plan {
+  FREE
+  PREMIUM
 }
 
 enum Provider {

@@ -5,6 +5,7 @@ import * as devices from './devices.js';
 import { ErrorBody } from './errors.js';
 import * as events from './events.js';
 import { HealthResponse } from './health.js';
+import * as plans from './plans.js';
 import * as playlists from './playlists.js';
 import * as social from './social.js';
 import * as users from './users.js';
@@ -58,6 +59,7 @@ const me = {
 	email: 'alice@musicroom.local',
 	hasPassword: true,
 	providers: ['google' as const],
+	plan: 'PREMIUM' as const,
 };
 const eventSummary = {
 	id: ID.event,
@@ -183,6 +185,20 @@ example(playlists.AddEntryBody, { deezerId: 3135563, afterEntryId: null });
 example(playlists.MoveEntryBody, { afterEntryId: ID.entry });
 example(playlists.MemberBody, { userId: ID.bob });
 example(playlists.MemberList, [bob]);
+
+example(plans.PlanList, {
+	current: 'FREE',
+	offers: [
+		{ plan: 'FREE', name: 'Free', price: '0 €', features: ['Vote in events'] },
+		{
+			plan: 'PREMIUM',
+			name: 'Premium',
+			price: '4.99 € / month',
+			features: ['Create playlists'],
+		},
+	],
+});
+example(plans.ChangePlanBody, { plan: 'PREMIUM' });
 
 example(devices.MyDeviceList, [myDevice]);
 example(devices.RenameDeviceBody, { name: 'Living room phone' });

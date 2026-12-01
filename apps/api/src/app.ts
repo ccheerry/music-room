@@ -22,6 +22,8 @@ import { meRoutes } from './modules/me/routes.js';
 import { socialRoutes } from './modules/social/routes.js';
 import { createSocialService } from './modules/social/service.js';
 import { createSocialVerifier, type SocialVerifier } from './lib/social.js';
+import { plansRoutes } from './modules/plans/routes.js';
+import { createPlansService } from './modules/plans/service.js';
 import { friendsRoutes } from './modules/friends/routes.js';
 import { createFriendsService } from './modules/friends/service.js';
 import { usersRoutes } from './modules/users/routes.js';
@@ -138,6 +140,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 	const friends = createFriendsService({ prisma, onUnfriend: (a, b) => onUnfriend(a, b) });
 	const users = createUsersService({ prisma, friends });
 	await app.register(meRoutes(auth, users), { prefix: API_PREFIX });
+	await app.register(plansRoutes(createPlansService({ prisma, users })), {
+		prefix: API_PREFIX,
+	});
 	await app.register(usersRoutes(users), { prefix: API_PREFIX });
 	await app.register(friendsRoutes(friends), { prefix: API_PREFIX });
 	const deezer = createDeezerClient({ fetch: deps.deezerFetch, quota: deps.deezerQuota });

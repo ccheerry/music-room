@@ -58,11 +58,16 @@ export const eventsRoutes =
 				schema: {
 					summary: 'Create an event',
 					description:
-						'The caller becomes the owner. A LOCATION vote license needs a zone.',
+						'The caller becomes the owner. A LOCATION vote license needs a zone. 403 PREMIUM_REQUIRED for a LOCATION license or a fourth event on the free plan.',
 					tags,
 					security,
 					body: CreateEventBody,
-					response: { 201: EventDetail, 400: ErrorBody, 401: ErrorBody },
+					response: {
+						201: EventDetail,
+						400: ErrorBody,
+						401: ErrorBody,
+						403: ErrorBody.describe('PREMIUM_REQUIRED'),
+					},
 				},
 			},
 			async (req, reply) => reply.code(201).send(await events.create(req.user.sub, req.body)),
@@ -89,7 +94,7 @@ export const eventsRoutes =
 				schema: {
 					summary: 'Update an event (owner)',
 					description:
-						'Making a public event private removes from its live room whoever can no longer see it.',
+						'Making a public event private removes from its live room whoever can no longer see it. Switching to the LOCATION license needs Premium (403 PREMIUM_REQUIRED).',
 					tags,
 					security,
 					params: EventIdParams,

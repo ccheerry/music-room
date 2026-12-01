@@ -82,6 +82,9 @@ export type TestUser = {
 	auth: { authorization: string };
 };
 
+// Test users are Premium so every feature is reachable; plans.test.ts covers the free plan.
+const plan = 'PREMIUM' as const;
+
 // Verified user created straight in the database, logged in through the API.
 export async function createUser(
 	{ app, prisma }: TestApp,
@@ -95,6 +98,7 @@ export async function createUser(
 			displayName,
 			passwordHash: await argon2.hash(PASSWORD),
 			emailVerifiedAt: new Date(),
+			plan,
 		},
 	});
 	const res = await app.inject({
@@ -192,6 +196,7 @@ export async function createUsers(t: TestApp, count: number): Promise<TestUser[]
 		displayName: `Voter ${i}`,
 		passwordHash,
 		emailVerifiedAt: new Date(),
+		plan,
 	}));
 	await t.prisma.user.createMany({ data });
 	return data.map(({ id, email }) => {

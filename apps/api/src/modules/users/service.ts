@@ -55,9 +55,13 @@ export function createUsersService({
 		});
 		if (!user) throw httpError(401, 'UNAUTHORIZED', 'Account not found');
 		return {
-			...(viewProfile(user, 'self') as Omit<MeResponse, 'hasPassword' | 'providers'>),
+			...(viewProfile(user, 'self') as Omit<
+				MeResponse,
+				'hasPassword' | 'providers' | 'plan'
+			>),
 			hasPassword: user.passwordHash !== null,
 			providers: user.socialLinks.map((l) => l.provider),
+			plan: user.plan,
 		};
 	}
 

@@ -56,11 +56,17 @@ export const playlistsRoutes =
 			{
 				schema: {
 					summary: 'Create a playlist',
-					description: 'The caller becomes the owner.',
+					description:
+						'The caller becomes the owner. Needs Premium: 403 PREMIUM_REQUIRED on the free plan.',
 					tags,
 					security,
 					body: CreatePlaylistBody,
-					response: { 201: PlaylistDetail, 400: ErrorBody, 401: ErrorBody },
+					response: {
+						201: PlaylistDetail,
+						400: ErrorBody,
+						401: ErrorBody,
+						403: ErrorBody.describe('PREMIUM_REQUIRED'),
+					},
 				},
 			},
 			async (req, reply) =>

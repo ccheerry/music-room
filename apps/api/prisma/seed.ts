@@ -4,13 +4,22 @@ import { createPrisma } from '../src/db.js';
 // Demo accounts, all with the password below. Safe to run several times.
 const PASSWORD = 'musicroom1';
 
-const USERS = [
+// Alice and Bob are on the paid plan, Carol and Dave on the free one.
+const USERS: {
+	name: string;
+	publicInfo: object;
+	friendsInfo: object;
+	privateInfo: object;
+	musicPrefs: string[];
+	plan?: 'FREE' | 'PREMIUM';
+}[] = [
 	{
 		name: 'Alice',
 		publicInfo: { city: 'Madrid', bio: 'Always on the dance floor' },
 		friendsInfo: { phone: '+34 600 000 001' },
 		privateInfo: { birthday: '1995-04-12' },
 		musicPrefs: ['Electro', 'Pop'],
+		plan: 'PREMIUM',
 	},
 	{
 		name: 'Bob',
@@ -18,6 +27,7 @@ const USERS = [
 		friendsInfo: { bio: 'Plays guitar on Sundays' },
 		privateInfo: { phone: '+33 600 000 002' },
 		musicPrefs: ['Rock', 'Jazz'],
+		plan: 'PREMIUM',
 	},
 	{
 		name: 'Carol',
@@ -48,6 +58,7 @@ for (const u of USERS) {
 		friendsInfo: u.friendsInfo,
 		privateInfo: u.privateInfo,
 		musicPrefs: u.musicPrefs,
+		plan: u.plan ?? 'FREE',
 	};
 	const user = await prisma.user.upsert({
 		where: { email },

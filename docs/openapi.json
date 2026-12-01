@@ -1622,6 +1622,13 @@
 													"facebook"
 												]
 											}
+										},
+										"plan": {
+											"type": "string",
+											"enum": [
+												"FREE",
+												"PREMIUM"
+											]
 										}
 									},
 									"required": [
@@ -1634,7 +1641,8 @@
 										"email",
 										"privateInfo",
 										"hasPassword",
-										"providers"
+										"providers",
+										"plan"
 									],
 									"additionalProperties": false,
 									"example": {
@@ -1659,7 +1667,8 @@
 										"hasPassword": true,
 										"providers": [
 											"google"
-										]
+										],
+										"plan": "PREMIUM"
 									}
 								}
 							}
@@ -1979,6 +1988,13 @@
 													"facebook"
 												]
 											}
+										},
+										"plan": {
+											"type": "string",
+											"enum": [
+												"FREE",
+												"PREMIUM"
+											]
 										}
 									},
 									"required": [
@@ -1991,7 +2007,8 @@
 										"email",
 										"privateInfo",
 										"hasPassword",
-										"providers"
+										"providers",
+										"plan"
 									],
 									"additionalProperties": false,
 									"example": {
@@ -2016,7 +2033,8 @@
 										"hasPassword": true,
 										"providers": [
 											"google"
-										]
+										],
+										"plan": "PREMIUM"
 									}
 								}
 							}
@@ -2286,6 +2304,501 @@
 						}
 					},
 					"403": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"error": {
+											"type": "object",
+											"properties": {
+												"code": {
+													"type": "string"
+												},
+												"message": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"code",
+												"message"
+											],
+											"additionalProperties": false
+										}
+									},
+									"required": [
+										"error"
+									],
+									"additionalProperties": false,
+									"example": {
+										"error": {
+											"code": "NOT_FOUND",
+											"message": "Event not found"
+										}
+									}
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many requests",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"error": {
+											"type": "object",
+											"properties": {
+												"code": {
+													"type": "string"
+												},
+												"message": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"code",
+												"message"
+											],
+											"additionalProperties": false
+										}
+									},
+									"required": [
+										"error"
+									],
+									"additionalProperties": false,
+									"example": {
+										"error": {
+											"code": "NOT_FOUND",
+											"message": "Event not found"
+										}
+									},
+									"description": "Too many requests"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/v1/plans": {
+			"get": {
+				"summary": "The two offers and the current one",
+				"tags": [
+					"plans"
+				],
+				"description": "Free and Premium with what each includes, as the server applies it. Premium unlocks playlist creation, location voting and unlimited events.",
+				"security": [
+					{
+						"bearerAuth": []
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"current": {
+											"type": "string",
+											"enum": [
+												"FREE",
+												"PREMIUM"
+											]
+										},
+										"offers": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"properties": {
+													"plan": {
+														"type": "string",
+														"enum": [
+															"FREE",
+															"PREMIUM"
+														]
+													},
+													"name": {
+														"type": "string"
+													},
+													"price": {
+														"type": "string"
+													},
+													"features": {
+														"type": "array",
+														"items": {
+															"type": "string"
+														}
+													}
+												},
+												"required": [
+													"plan",
+													"name",
+													"price",
+													"features"
+												],
+												"additionalProperties": false
+											}
+										}
+									},
+									"required": [
+										"current",
+										"offers"
+									],
+									"additionalProperties": false,
+									"example": {
+										"current": "FREE",
+										"offers": [
+											{
+												"plan": "FREE",
+												"name": "Free",
+												"price": "0 €",
+												"features": [
+													"Vote in events"
+												]
+											},
+											{
+												"plan": "PREMIUM",
+												"name": "Premium",
+												"price": "4.99 € / month",
+												"features": [
+													"Create playlists"
+												]
+											}
+										]
+									}
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"error": {
+											"type": "object",
+											"properties": {
+												"code": {
+													"type": "string"
+												},
+												"message": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"code",
+												"message"
+											],
+											"additionalProperties": false
+										}
+									},
+									"required": [
+										"error"
+									],
+									"additionalProperties": false,
+									"example": {
+										"error": {
+											"code": "NOT_FOUND",
+											"message": "Event not found"
+										}
+									}
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many requests",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"error": {
+											"type": "object",
+											"properties": {
+												"code": {
+													"type": "string"
+												},
+												"message": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"code",
+												"message"
+											],
+											"additionalProperties": false
+										}
+									},
+									"required": [
+										"error"
+									],
+									"additionalProperties": false,
+									"example": {
+										"error": {
+											"code": "NOT_FOUND",
+											"message": "Event not found"
+										}
+									},
+									"description": "Too many requests"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/v1/me/plan": {
+			"put": {
+				"summary": "Switch offer (demo checkout)",
+				"tags": [
+					"plans"
+				],
+				"description": "Takes effect at once and charges nothing. Downgrading keeps existing playlists and location events; only new uses need Premium again.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"plan": {
+										"type": "string",
+										"enum": [
+											"FREE",
+											"PREMIUM"
+										]
+									}
+								},
+								"required": [
+									"plan"
+								],
+								"additionalProperties": false,
+								"example": {
+									"plan": "PREMIUM"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"bearerAuth": []
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"id": {
+											"type": "string",
+											"format": "uuid",
+											"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+										},
+										"displayName": {
+											"type": "string"
+										},
+										"relation": {
+											"type": "string",
+											"enum": [
+												"self",
+												"friend",
+												"requested",
+												"incoming",
+												"none"
+											]
+										},
+										"publicInfo": {
+											"type": "object",
+											"properties": {
+												"bio": {
+													"type": "string",
+													"maxLength": 300
+												},
+												"city": {
+													"type": "string",
+													"maxLength": 80
+												},
+												"birthday": {
+													"type": "string",
+													"pattern": "^(\\d{4}-\\d{2}-\\d{2})?$"
+												},
+												"phone": {
+													"type": "string",
+													"maxLength": 30
+												}
+											},
+											"additionalProperties": false
+										},
+										"musicPrefs": {
+											"type": "array",
+											"items": {
+												"type": "string"
+											}
+										},
+										"friendsInfo": {
+											"type": "object",
+											"properties": {
+												"bio": {
+													"type": "string",
+													"maxLength": 300
+												},
+												"city": {
+													"type": "string",
+													"maxLength": 80
+												},
+												"birthday": {
+													"type": "string",
+													"pattern": "^(\\d{4}-\\d{2}-\\d{2})?$"
+												},
+												"phone": {
+													"type": "string",
+													"maxLength": 30
+												}
+											},
+											"additionalProperties": false
+										},
+										"email": {
+											"type": "string",
+											"format": "email",
+											"pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+										},
+										"privateInfo": {
+											"type": "object",
+											"properties": {
+												"bio": {
+													"type": "string",
+													"maxLength": 300
+												},
+												"city": {
+													"type": "string",
+													"maxLength": 80
+												},
+												"birthday": {
+													"type": "string",
+													"pattern": "^(\\d{4}-\\d{2}-\\d{2})?$"
+												},
+												"phone": {
+													"type": "string",
+													"maxLength": 30
+												}
+											},
+											"additionalProperties": false
+										},
+										"hasPassword": {
+											"type": "boolean"
+										},
+										"providers": {
+											"type": "array",
+											"items": {
+												"type": "string",
+												"enum": [
+													"google",
+													"facebook"
+												]
+											}
+										},
+										"plan": {
+											"type": "string",
+											"enum": [
+												"FREE",
+												"PREMIUM"
+											]
+										}
+									},
+									"required": [
+										"id",
+										"displayName",
+										"relation",
+										"publicInfo",
+										"musicPrefs",
+										"friendsInfo",
+										"email",
+										"privateInfo",
+										"hasPassword",
+										"providers",
+										"plan"
+									],
+									"additionalProperties": false,
+									"example": {
+										"id": "2f29243a-774a-44f0-bb2b-c653b61e7bf1",
+										"displayName": "Alice",
+										"relation": "self",
+										"publicInfo": {
+											"city": "Madrid",
+											"bio": "Always on the dance floor"
+										},
+										"friendsInfo": {
+											"phone": "+34 600 000 001"
+										},
+										"privateInfo": {
+											"birthday": "1995-04-12"
+										},
+										"musicPrefs": [
+											"Electro",
+											"Pop"
+										],
+										"email": "alice@musicroom.local",
+										"hasPassword": true,
+										"providers": [
+											"google"
+										],
+										"plan": "PREMIUM"
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"error": {
+											"type": "object",
+											"properties": {
+												"code": {
+													"type": "string"
+												},
+												"message": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"code",
+												"message"
+											],
+											"additionalProperties": false
+										}
+									},
+									"required": [
+										"error"
+									],
+									"additionalProperties": false,
+									"example": {
+										"error": {
+											"code": "NOT_FOUND",
+											"message": "Event not found"
+										}
+									}
+								}
+							}
+						}
+					},
+					"401": {
 						"description": "Default Response",
 						"content": {
 							"application/json": {
@@ -5266,7 +5779,7 @@
 				"tags": [
 					"events"
 				],
-				"description": "The caller becomes the owner. A LOCATION vote license needs a zone.",
+				"description": "The caller becomes the owner. A LOCATION vote license needs a zone. 403 PREMIUM_REQUIRED for a LOCATION license or a fourth event on the free plan.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -5559,6 +6072,45 @@
 											"message": "Event not found"
 										}
 									}
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "PREMIUM_REQUIRED",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"error": {
+											"type": "object",
+											"properties": {
+												"code": {
+													"type": "string"
+												},
+												"message": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"code",
+												"message"
+											],
+											"additionalProperties": false
+										}
+									},
+									"required": [
+										"error"
+									],
+									"additionalProperties": false,
+									"example": {
+										"error": {
+											"code": "NOT_FOUND",
+											"message": "Event not found"
+										}
+									},
+									"description": "PREMIUM_REQUIRED"
 								}
 							}
 						}
@@ -5922,7 +6474,7 @@
 				"tags": [
 					"events"
 				],
-				"description": "Making a public event private removes from its live room whoever can no longer see it.",
+				"description": "Making a public event private removes from its live room whoever can no longer see it. Switching to the LOCATION license needs Premium (403 PREMIUM_REQUIRED).",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -10289,7 +10841,7 @@
 				"tags": [
 					"playlists"
 				],
-				"description": "The caller becomes the owner.",
+				"description": "The caller becomes the owner. Needs Premium: 403 PREMIUM_REQUIRED on the free plan.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -10494,6 +11046,45 @@
 											"message": "Event not found"
 										}
 									}
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "PREMIUM_REQUIRED",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"error": {
+											"type": "object",
+											"properties": {
+												"code": {
+													"type": "string"
+												},
+												"message": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"code",
+												"message"
+											],
+											"additionalProperties": false
+										}
+									},
+									"required": [
+										"error"
+									],
+									"additionalProperties": false,
+									"example": {
+										"error": {
+											"code": "NOT_FOUND",
+											"message": "Event not found"
+										}
+									},
+									"description": "PREMIUM_REQUIRED"
 								}
 							}
 						}

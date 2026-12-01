@@ -163,6 +163,8 @@ const RULES: Record<string, Rule> = {
 	'POST /me/link/google': { as: 'open' },
 	'POST /me/link/facebook': { as: 'open' },
 	'DELETE /me/link/{provider}': { as: 'open' },
+	'GET /plans': { as: 'open' },
+	'PUT /me/plan': { as: 'open', body: { plan: 'FREE' } },
 	'GET /users': { as: 'open' },
 	'GET /users/{id}': { as: 'open' },
 	'GET /friends': { as: 'open' },

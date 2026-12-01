@@ -1,13 +1,12 @@
 import { generateKeyBetween } from 'fractional-indexing';
 import type { PlaylistState } from '@music-room/shared';
-import type { PrismaClient } from '../../db.js';
+import type { PrismaClient, Tx } from '../../db.js';
 import { listFull, PLAYLIST_CAP } from '../../lib/limits.js';
 import { httpError } from '../../plugins/errors.js';
 import type { CatalogService } from '../catalog/service.js';
 import { toTrack } from '../catalog/service.js';
 import { loadEditable, loadVisible, playlistNotFound } from './access.js';
 
-type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];
 type EditorDeps = {
 	prisma: PrismaClient;
 	catalog: CatalogService;

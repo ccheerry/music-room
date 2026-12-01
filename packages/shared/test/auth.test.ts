@@ -111,6 +111,7 @@ describe('responses', () => {
 			musicPrefs: [],
 			hasPassword: false,
 			providers: ['google'],
+			plan: 'FREE',
 		};
 		expect(MeResponse.safeParse(me).success).toBe(true);
 		expect(MeResponse.safeParse({ ...me, id: 'nope' }).success).toBe(false);

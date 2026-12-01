@@ -15,6 +15,7 @@ import { LIST_CAP } from '../../lib/limits.js';
 import type { Event, Prisma } from '../../generated/prisma/client.js';
 import { httpError } from '../../plugins/errors.js';
 import { isUniqueViolation } from '../auth/service.js';
+import { requirePremium } from '../plans/access.js';
 import { canSkip, isInvited, loadOwned, loadVisible, voteRefusal } from './access.js';
 import { QUEUE_ORDER } from './queue.js';
 
@@ -135,8 +136,14 @@ export function createEventsService({
 
 	async function create(userId: string, body: CreateEventBody): Promise<EventDetail> {
 		const { zone, ...rest } = CreateSchema.parse(body);
-		const event = await prisma.event.create({
-			data: { ...rest, ownerId: userId, ...zoneColumns(zone ?? null) },
+		const event = await prisma.$transaction(async (tx) => {
+			// One creation at a time per owner: parallel calls cannot overrun the free quota.
+			await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+			await requirePremium(tx, userId, 'events');
+			if (rest.voteLicense === 'LOCATION') await requirePremium(tx, userId, 'location');
+			return tx.event.create({
+				data: { ...rest, ownerId: userId, ...zoneColumns(zone ?? null) },
+			});
 		});
 		return detail(userId, event.id);
 	}
@@ -156,6 +163,9 @@ export function createEventsService({
 				'VALIDATION_ERROR',
 				'A location vote needs a place and a time window',
 			);
+		}
+		if (license === 'LOCATION' && event.voteLicense !== 'LOCATION') {
+			await requirePremium(prisma, userId, 'location');
 		}
 		await prisma.event.update({
 			where: { id: eventId },

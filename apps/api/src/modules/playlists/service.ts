@@ -12,6 +12,7 @@ import { LIST_CAP } from '../../lib/limits.js';
 import type { Playlist, Prisma } from '../../generated/prisma/client.js';
 import { httpError } from '../../plugins/errors.js';
 import { isUniqueViolation } from '../auth/service.js';
+import { requirePremium } from '../plans/access.js';
 import { canEdit, isMember, loadOwned, loadVisible } from './access.js';
 
 const owner = { select: { id: true, displayName: true } } as const;
@@ -94,6 +95,7 @@ export function createPlaylistsService({
 	}
 
 	async function create(userId: string, body: CreatePlaylistBody): Promise<PlaylistDetail> {
+		await requirePremium(prisma, userId, 'playlists');
 		const p = await prisma.playlist.create({
 			data: { ...CreateSchema.parse(body), ownerId: userId },
 		});
