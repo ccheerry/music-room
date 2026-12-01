@@ -7,6 +7,11 @@ import type { CatalogService } from '../catalog/service.js';
 import { toTrack } from '../catalog/service.js';
 import { loadEditable, loadVisible, playlistNotFound } from './access.js';
 
+// Who sent an operation and its idempotency key.
+type OpKey = { userId: string; key: string };
+const KEY_TTL_MS = 7 * 24 * 3600 * 1000;
+const opKey = (userId: string, key: string | undefined) => (key ? { userId, key } : undefined);
+
 type EditorDeps = {
 	prisma: PrismaClient;
 	catalog: CatalogService;
@@ -59,12 +64,13 @@ export function createPlaylistEditor({ prisma, catalog, broadcast }: EditorDeps)
 	}
 
 	// Serialises operations on one playlist: row lock, then the change, then version++.
-	const locked = (playlistId: string, op: (tx: Tx) => Promise<void>) =>
-		inTurn(playlistId, () => lockedInDb(playlistId, op));
+	const locked = (playlistId: string, op: (tx: Tx) => Promise<void>, key?: OpKey) =>
+		inTurn(playlistId, () => lockedInDb(playlistId, op, key));
 
 	async function lockedInDb(
 		playlistId: string,
 		op: (tx: Tx) => Promise<void>,
+		key?: OpKey,
 	): Promise<PlaylistState> {
 		const missing: { message?: string } = {};
 		const result = await prisma.$transaction(async (tx) => {
@@ -73,6 +79,11 @@ export function createPlaylistEditor({ prisma, catalog, broadcast }: EditorDeps)
 			>`SELECT id FROM "Playlist" WHERE id = ${playlistId}::uuid FOR UPDATE`;
 			// Deleted while this operation waited for its turn.
 			if (rows.length === 0) throw playlistNotFound();
+			// A replay of an operation already applied: answer the current state, change nothing.
+			// The row lock orders two copies of one key, so the check cannot race.
+			if (key && (await tx.appliedOp.findUnique({ where: { userId_key: key } }))) {
+				return { state: await state(playlistId, tx), changed: false };
+			}
 			try {
 				await op(tx);
 			} catch (err) {
@@ -82,15 +93,24 @@ export function createPlaylistEditor({ prisma, catalog, broadcast }: EditorDeps)
 				}
 				throw err;
 			}
+			if (key) {
+				await tx.appliedOp.deleteMany({
+					where: {
+						userId: key.userId,
+						createdAt: { lt: new Date(Date.now() - KEY_TTL_MS) },
+					},
+				});
+				await tx.appliedOp.create({ data: key });
+			}
 			await tx.playlist.update({
 				where: { id: playlistId },
 				data: { version: { increment: 1 } },
 			});
-			return state(playlistId, tx);
+			return { state: await state(playlistId, tx), changed: true };
 		});
 		if (!result) return stale(playlistId, missing.message ?? 'The playlist changed');
-		broadcast(result);
-		return result;
+		if (result.changed) broadcast(result.state);
+		return result.state;
 	}
 
 	// Position right after `afterId` (null = first, undefined = last), skipping `moving`.
@@ -134,18 +154,23 @@ export function createPlaylistEditor({ prisma, catalog, broadcast }: EditorDeps)
 		playlistId: string,
 		deezerId: number,
 		afterId?: string | null,
+		key?: string,
 	) {
 		await loadEditable(prisma, playlistId, userId);
 		const track = await catalog.getTrack(deezerId);
-		return locked(playlistId, async (tx) => {
-			if ((await tx.playlistEntry.count({ where: { playlistId } })) >= PLAYLIST_CAP) {
-				throw listFull('The playlist', PLAYLIST_CAP);
-			}
-			const position = await positionAfter(tx, playlistId, afterId);
-			await tx.playlistEntry.create({
-				data: { playlistId, trackId: track.id, position, addedById: userId },
-			});
-		});
+		return locked(
+			playlistId,
+			async (tx) => {
+				if ((await tx.playlistEntry.count({ where: { playlistId } })) >= PLAYLIST_CAP) {
+					throw listFull('The playlist', PLAYLIST_CAP);
+				}
+				const position = await positionAfter(tx, playlistId, afterId);
+				await tx.playlistEntry.create({
+					data: { playlistId, trackId: track.id, position, addedById: userId },
+				});
+			},
+			opKey(userId, key),
+		);
 	}
 
 	async function move(
@@ -153,23 +178,32 @@ export function createPlaylistEditor({ prisma, catalog, broadcast }: EditorDeps)
 		playlistId: string,
 		entryId: string,
 		afterId: string | null,
+		key?: string,
 	) {
 		await loadEditable(prisma, playlistId, userId);
 		if (afterId === entryId)
 			throw httpError(400, 'VALIDATION_ERROR', 'An entry cannot follow itself');
-		return locked(playlistId, async (tx) => {
-			await entryOf(tx, playlistId, entryId);
-			const position = await positionAfter(tx, playlistId, afterId, entryId);
-			await tx.playlistEntry.update({ where: { id: entryId }, data: { position } });
-		});
+		return locked(
+			playlistId,
+			async (tx) => {
+				await entryOf(tx, playlistId, entryId);
+				const position = await positionAfter(tx, playlistId, afterId, entryId);
+				await tx.playlistEntry.update({ where: { id: entryId }, data: { position } });
+			},
+			opKey(userId, key),
+		);
 	}
 
-	async function remove(userId: string, playlistId: string, entryId: string) {
+	async function remove(userId: string, playlistId: string, entryId: string, key?: string) {
 		await loadEditable(prisma, playlistId, userId);
-		return locked(playlistId, async (tx) => {
-			await entryOf(tx, playlistId, entryId);
-			await tx.playlistEntry.delete({ where: { id: entryId } });
-		});
+		return locked(
+			playlistId,
+			async (tx) => {
+				await entryOf(tx, playlistId, entryId);
+				await tx.playlistEntry.delete({ where: { id: entryId } });
+			},
+			opKey(userId, key),
+		);
 	}
 
 	async function read(userId: string, playlistId: string) {

@@ -8,6 +8,7 @@ import {
 	MemberList,
 	MemberParams,
 	MoveEntryBody,
+	OpKeyHeaders,
 	PlaylistDetail,
 	PlaylistEntryParams,
 	PlaylistIdParams,
@@ -201,6 +202,7 @@ export const playlistsRoutes =
 					tags,
 					security,
 					params: PlaylistIdParams,
+					headers: OpKeyHeaders,
 					body: AddEntryBody,
 					response: {
 						200: PlaylistState,
@@ -212,7 +214,13 @@ export const playlistsRoutes =
 				},
 			},
 			async (req) =>
-				editor.add(req.user.sub, req.params.id, req.body.deezerId, req.body.afterEntryId),
+				editor.add(
+					req.user.sub,
+					req.params.id,
+					req.body.deezerId,
+					req.body.afterEntryId,
+					req.headers['idempotency-key'],
+				),
 		);
 
 		app.patch(
@@ -225,12 +233,19 @@ export const playlistsRoutes =
 					tags,
 					security,
 					params: PlaylistEntryParams,
+					headers: OpKeyHeaders,
 					body: MoveEntryBody,
 					response: { 200: PlaylistState, ...editing },
 				},
 			},
 			async (req) =>
-				editor.move(req.user.sub, req.params.id, req.params.entryId, req.body.afterEntryId),
+				editor.move(
+					req.user.sub,
+					req.params.id,
+					req.params.entryId,
+					req.body.afterEntryId,
+					req.headers['idempotency-key'],
+				),
 		);
 
 		app.delete(
@@ -242,9 +257,16 @@ export const playlistsRoutes =
 					tags,
 					security,
 					params: PlaylistEntryParams,
+					headers: OpKeyHeaders,
 					response: { 200: PlaylistState, ...editing },
 				},
 			},
-			async (req) => editor.remove(req.user.sub, req.params.id, req.params.entryId),
+			async (req) =>
+				editor.remove(
+					req.user.sub,
+					req.params.id,
+					req.params.entryId,
+					req.headers['idempotency-key'],
+				),
 		);
 	};

@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import fc from 'fast-check';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
 	buildTestApp,
 	call,
+	CLIENT,
 	closeTestApp,
 	connectSocket,
 	createUsers,
@@ -284,4 +286,85 @@ describe('property: random concurrent operations', () => {
 			{ numRuns: 15 },
 		);
 	}, 60_000);
+});
+
+describe('idempotency keys (offline replay)', () => {
+	const withKey = (
+		user: TestUser,
+		method: 'POST' | 'PATCH' | 'DELETE',
+		url: string,
+		key: string,
+		payload?: object,
+	) =>
+		t.app.inject({
+			method,
+			url: `/api/v1${url}`,
+			headers: { ...CLIENT, ...user.auth, 'idempotency-key': key },
+			...(payload && { payload }),
+		});
+
+	it('applies an add sent twice with one key once, without a new version', async () => {
+		const { id } = await playlistWith(0);
+		const key = randomUUID();
+		const first = await withKey(owner(), 'POST', `/playlists/${id}/entries`, key, {
+			deezerId: 500,
+		});
+		const again = await withKey(owner(), 'POST', `/playlists/${id}/entries`, key, {
+			deezerId: 500,
+		});
+		expect(first.statusCode).toBe(200);
+		expect(again.statusCode).toBe(200);
+		expect(again.json().version).toBe(first.json().version);
+		expect((await read(id)).entries).toHaveLength(1);
+	});
+
+	it('applies parallel copies of one key once', async () => {
+		const { id } = await playlistWith(0);
+		const key = randomUUID();
+		const results = await Promise.all(
+			Array.from({ length: 6 }, () =>
+				withKey(anyone(1), 'POST', `/playlists/${id}/entries`, key, { deezerId: 501 }),
+			),
+		);
+		expect(results.map((r) => r.statusCode)).toEqual(Array(6).fill(200));
+		expect((await read(id)).entries).toHaveLength(1);
+	});
+
+	it('keeps keys per user and applies different keys', async () => {
+		const { id } = await playlistWith(0);
+		const key = randomUUID();
+		await withKey(anyone(1), 'POST', `/playlists/${id}/entries`, key, { deezerId: 502 });
+		await withKey(anyone(2), 'POST', `/playlists/${id}/entries`, key, { deezerId: 503 });
+		await withKey(anyone(2), 'POST', `/playlists/${id}/entries`, randomUUID(), {
+			deezerId: 504,
+		});
+		expect(order(await read(id))).toEqual([502, 503, 504]);
+	});
+
+	it('answers a replayed remove with the state, and a never applied one with 409', async () => {
+		const { id, state } = await playlistWith(2);
+		const [a, b] = state.entries as [State['entries'][number], State['entries'][number]];
+		const key = randomUUID();
+		await withKey(owner(), 'DELETE', `/playlists/${id}/entries/${a.id}`, key);
+		const replay = await withKey(owner(), 'DELETE', `/playlists/${id}/entries/${a.id}`, key);
+		expect(replay.statusCode).toBe(200);
+		await call(t, 'DELETE', `/playlists/${id}/entries/${b.id}`, owner());
+		const late = await withKey(
+			owner(),
+			'PATCH',
+			`/playlists/${id}/entries/${b.id}`,
+			randomUUID(),
+			{ afterEntryId: null },
+		);
+		expect(late.statusCode).toBe(409);
+		expect(late.json().state.entries).toHaveLength(0);
+	});
+
+	it('refuses a key that is not a uuid', async () => {
+		const { id } = await playlistWith(0);
+		const res = await withKey(owner(), 'POST', `/playlists/${id}/entries`, 'nope', {
+			deezerId: 505,
+		});
+		expect(res.statusCode).toBe(400);
+	});
 });

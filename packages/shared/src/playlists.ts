@@ -82,6 +82,12 @@ export type AddEntryBody = z.infer<typeof AddEntryBody>;
 export const MoveEntryBody = z.strictObject({ afterEntryId: z.uuid().nullable() });
 export type MoveEntryBody = z.infer<typeof MoveEntryBody>;
 
+// Optional on every entry operation: the same key sent twice is applied once (offline outbox,
+// retry after a lost answer).
+export const OpKeyHeaders = z.object({
+	'idempotency-key': z.uuid().optional().describe('Applied once per key and user'),
+});
+
 export const PlaylistIdParams = z.strictObject({ id: z.uuid() });
 export const PlaylistEntryParams = z.strictObject({ id: z.uuid(), entryId: z.uuid() });
 export const MemberParams = z.strictObject({ id: z.uuid(), userId: z.uuid() });
