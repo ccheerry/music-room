@@ -16,6 +16,7 @@ import { Spacing } from '@/constants/theme';
 import { LICENSE_LABELS, VISIBILITY_LABELS } from '@/features/events/labels';
 import { currentCoords } from '@/features/events/location';
 import { mapAvailable, ZoneMap } from '@/features/events/zone-map';
+import { openPaywall } from '@/features/plans/paywall';
 
 export type EventFormValues = {
 	name: string;
@@ -75,7 +76,7 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
 		try {
 			await onSubmit({ name: name.trim(), visibility, voteLicense: license, zone });
 		} catch (err) {
-			setError(errorMessage(err));
+			if (!openPaywall(err)) setError(errorMessage(err));
 		} finally {
 			setBusy(false);
 		}

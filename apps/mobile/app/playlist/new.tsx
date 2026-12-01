@@ -9,6 +9,7 @@ import { Options } from '@/components/options';
 import { Screen } from '@/components/screen';
 import { Input } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
+import { openPaywall } from '@/features/plans/paywall';
 import { EDIT_LABELS, VISIBILITY_LABELS } from '@/features/playlists/labels';
 
 export default function NewPlaylistScreen() {
@@ -23,7 +24,7 @@ export default function NewPlaylistScreen() {
 			const p = await createPlaylist({ name: name.trim(), visibility, editLicense });
 			router.replace({ pathname: '/playlist/[id]', params: { id: p.id } });
 		} catch (err) {
-			setError(errorMessage(err));
+			if (!openPaywall(err)) setError(errorMessage(err));
 		}
 	};
 

@@ -1,3 +1,4 @@
+import type { Plan } from '@music-room/shared';
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
@@ -13,7 +14,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { ProfileForm } from '@/features/profile/profile-form';
 
-function Account({ name, email }: { name?: string; email?: string }) {
+function Account({ name, email, plan }: { name?: string; email?: string; plan?: Plan }) {
 	return (
 		<>
 			{name && (
@@ -32,6 +33,12 @@ function Account({ name, email }: { name?: string; email?: string }) {
 				</View>
 			)}
 			<Section grouped>
+				<ListRow
+					icon="star"
+					title="Plan"
+					subtitle={plan && (plan === 'PREMIUM' ? 'Premium' : 'Free')}
+					onPress={() => router.push('/plan')}
+				/>
 				<ListRow icon="people" title="Friends" onPress={() => router.push('/friends')} />
 				<ListRow icon="device" title="My devices" onPress={() => router.push('/devices')} />
 				<ListRow
@@ -65,7 +72,9 @@ export default function ProfileScreen() {
 			me={me.data}
 			title="Profile"
 			action={<SettingsButton />}
-			header={<Account name={me.data.displayName} email={me.data.email} />}
+			header={
+				<Account name={me.data.displayName} email={me.data.email} plan={me.data.plan} />
+			}
 		/>
 	);
 }

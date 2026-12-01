@@ -106,6 +106,10 @@ export default function RootLayout() {
 								name="linked-accounts"
 								options={{ title: 'Linked accounts' }}
 							/>
+							<Stack.Screen
+								name="plan"
+								options={{ title: 'Plan', presentation: 'modal' }}
+							/>
 						</Stack.Protected>
 						<Stack.Protected guard={!signedIn} redirectTo="/">
 							<Stack.Screen

@@ -11,6 +11,7 @@ export const ME: MeResponse = {
 	musicPrefs: [],
 	hasPassword: true,
 	providers: [],
+	plan: 'FREE',
 };
 
 export const reply = (status: number, body: unknown) => ({ status, json: async () => body });

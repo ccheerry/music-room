@@ -39,6 +39,11 @@ const ICONS = {
 	volumeUp: { ios: 'speaker.wave.3.fill', android: 'volume_up' },
 	mail: { ios: 'envelope', android: 'mail' },
 	edit: { ios: 'pencil', android: 'edit' },
+	star: { ios: 'star.fill', android: 'star' },
+	download: { ios: 'arrow.down.circle', android: 'download' },
+	downloaded: { ios: 'checkmark.circle.fill', android: 'download_done' },
+	beacon: { ios: 'dot.radiowaves.left.and.right', android: 'sensors' },
+	sync: { ios: 'arrow.triangle.2.circlepath', android: 'sync' },
 } satisfies Record<string, { ios: SFSymbol; android: AndroidSymbol }>;
 
 export type IconName = keyof typeof ICONS;
