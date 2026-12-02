@@ -59,6 +59,12 @@
 		},
 		"@expo/fingerprint": {
 			"minimatch": "^11.0.8"
+		},
+		"engine.io-client": {
+			"ws": "^8.23.1"
+		},
+		"@prisma/config": {
+			"effect": "^3.22.6"
 		}
 	}
 }
