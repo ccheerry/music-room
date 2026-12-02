@@ -49,6 +49,7 @@ const zone = {
 	startsAt: '2026-11-14T20:00:00.000Z',
 	endsAt: '2026-11-15T02:00:00.000Z',
 };
+const beacon = { uuid: 'f7826da6-4fa2-4e98-8024-bc5b71e0893e', major: 1, minor: 42 };
 const me = {
 	...alice,
 	relation: 'self' as const,
@@ -146,13 +147,24 @@ example(events.CreateEventBody, {
 	name: 'Friday party',
 	visibility: 'PRIVATE',
 	voteLicense: 'INVITED',
+	genre: 'French house',
+	beacon,
 });
 example(events.UpdateEventBody, { voteLicense: 'LOCATION', zone });
 example(events.EventList, {
 	items: [{ ...eventSummary, coverUrl: track.coverUrl }],
 	hasMore: false,
 });
-example(events.EventDetail, { ...eventSummary, zone: null, canVote: true, canSkip: true });
+const eventDetail = {
+	...eventSummary,
+	zone: null,
+	canVote: true,
+	canSkip: true,
+	genre: 'French house',
+	beacon: null,
+};
+example(events.EventDetail, eventDetail);
+example(events.NearbyEvent, { ...eventDetail, nowPlaying: track, queued: 12 });
 example(events.EventStateForUser, {
 	eventId: ID.event,
 	version: 7,

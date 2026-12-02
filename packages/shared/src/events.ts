@@ -26,6 +26,13 @@ export const VoteZone = Coords.extend({
 export type VoteZone = z.infer<typeof VoteZone>;
 
 const Name = z.string().trim().min(1, 'Enter a name').max(80, 'At most 80 characters');
+// Kind of music, shown to people nearby; empty clears it.
+const Genre = z.string().trim().max(40, 'At most 40 characters');
+
+const BeaconPart = z.number().int().min(0).max(65535);
+// iBeacon identity announcing the event: phones that see it are told about the event.
+export const Beacon = z.strictObject({ uuid: z.uuid(), major: BeaconPart, minor: BeaconPart });
+export type Beacon = z.infer<typeof Beacon>;
 
 const zoneRequired = (v: { voteLicense?: VoteLicense; zone?: VoteZone | null }) =>
 	v.voteLicense !== 'LOCATION' || !!v.zone;
@@ -37,6 +44,8 @@ export const CreateEventBody = z
 		visibility: Visibility.default('PUBLIC'),
 		voteLicense: VoteLicense.default('EVERYONE'),
 		zone: VoteZone.nullable().optional(),
+		genre: Genre.nullable().optional(),
+		beacon: Beacon.nullable().optional(),
 	})
 	.refine(zoneRequired, zoneMessage);
 export type CreateEventBody = z.input<typeof CreateEventBody>;
@@ -47,6 +56,8 @@ export const UpdateEventBody = z.strictObject({
 	visibility: Visibility.optional(),
 	voteLicense: VoteLicense.optional(),
 	zone: VoteZone.nullable().optional(),
+	genre: Genre.nullable().optional(),
+	beacon: Beacon.nullable().optional(),
 });
 export type UpdateEventBody = z.infer<typeof UpdateEventBody>;
 
@@ -85,6 +96,9 @@ export const EventDetail = EventSummary.extend({
 	canVote: z.boolean(),
 	// Owner, or a friend allowed to control one of the owner's devices.
 	canSkip: z.boolean(),
+	genre: z.string().nullable(),
+	// Shown to the owner only.
+	beacon: Beacon.nullable(),
 });
 export type EventDetail = z.infer<typeof EventDetail>;
 
@@ -135,6 +149,21 @@ export const InviteList = z.array(UserSummary);
 export const NextBody = z.strictObject({ currentEntryId: z.uuid().nullable() });
 export type NextBody = z.infer<typeof NextBody>;
 
+// A beacon seen by a phone.
+export const BeaconQuery = z.strictObject({
+	uuid: z.uuid(),
+	major: z.coerce.number().pipe(BeaconPart),
+	minor: z.coerce.number().pipe(BeaconPart),
+});
+export type BeaconQuery = z.infer<typeof BeaconQuery>;
+
+// What a phone near the event is told: the event, what plays, how many tracks wait.
+export const NearbyEvent = EventDetail.extend({
+	nowPlaying: Track.nullable(),
+	queued: z.number().int().nonnegative(),
+});
+export type NearbyEvent = z.infer<typeof NearbyEvent>;
+
 export const EventErrorCode = {
 	CannotVote: 'CANNOT_VOTE',
 	OutsideZone: 'OUTSIDE_ZONE',
@@ -142,4 +171,5 @@ export const EventErrorCode = {
 	NeedsLocation: 'LOCATION_REQUIRED',
 	NoPreview: 'NO_PREVIEW',
 	Stale: 'STALE',
+	BeaconTaken: 'BEACON_TAKEN',
 } as const;

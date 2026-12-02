@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CreateEventBody, UpdateEventBody } from '../src/index.js';
+import { Beacon, BeaconQuery, CreateEventBody, UpdateEventBody } from '../src/index.js';
 
 const zone = {
 	lat: 40.4,
@@ -30,5 +30,24 @@ describe('event schemas', () => {
 	it('rejects a window that ends before it starts', () => {
 		const bad = { ...zone, endsAt: zone.startsAt, startsAt: zone.endsAt };
 		expect(UpdateEventBody.safeParse({ zone: bad }).success).toBe(false);
+	});
+});
+
+describe('beacons', () => {
+	const uuid = 'f7826da6-4fa2-4e98-8024-bc5b71e0893e';
+
+	it('accepts an iBeacon identity and refuses out-of-range parts', () => {
+		expect(Beacon.safeParse({ uuid, major: 0, minor: 65535 }).success).toBe(true);
+		expect(Beacon.safeParse({ uuid, major: 65536, minor: 1 }).success).toBe(false);
+		expect(Beacon.safeParse({ uuid: 'nope', major: 1, minor: 1 }).success).toBe(false);
+	});
+
+	it('reads a beacon from the query string', () => {
+		expect(BeaconQuery.parse({ uuid, major: '1', minor: '42' })).toEqual({
+			uuid,
+			major: 1,
+			minor: 42,
+		});
+		expect(BeaconQuery.safeParse({ uuid, major: '1.5', minor: '1' }).success).toBe(false);
 	});
 });

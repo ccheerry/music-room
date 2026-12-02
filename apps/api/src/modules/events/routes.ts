@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import {
+	BeaconQuery,
 	CreateEventBody,
 	EntryParams,
 	ErrorBody,
@@ -12,6 +13,7 @@ import {
 	InviteBody,
 	InviteeParams,
 	InviteList,
+	NearbyEvent,
 	NextBody,
 	SuggestBody,
 	UpdateEventBody,
@@ -58,7 +60,7 @@ export const eventsRoutes =
 				schema: {
 					summary: 'Create an event',
 					description:
-						'The caller becomes the owner. A LOCATION vote license needs a zone. 403 PREMIUM_REQUIRED for a LOCATION license or a fourth event on the free plan.',
+						'The caller becomes the owner. A LOCATION vote license needs a zone. 403 PREMIUM_REQUIRED for a LOCATION license or a fourth event on the free plan. 409 BEACON_TAKEN when another event uses the beacon.',
 					tags,
 					security,
 					body: CreateEventBody,
@@ -67,10 +69,27 @@ export const eventsRoutes =
 						400: ErrorBody,
 						401: ErrorBody,
 						403: ErrorBody.describe('PREMIUM_REQUIRED'),
+						409: ErrorBody.describe('BEACON_TAKEN'),
 					},
 				},
 			},
 			async (req, reply) => reply.code(201).send(await events.create(req.user.sub, req.body)),
+		);
+
+		app.get(
+			'/events/nearby',
+			{
+				schema: {
+					summary: 'Event announced by a beacon the phone sees',
+					description:
+						'The app scans for iBeacons and asks which event one announces: the event, its kind of music, what plays now and how many tracks wait. 404 when no event uses the beacon or the caller may not see it (private event, not invited).',
+					tags,
+					security,
+					querystring: BeaconQuery,
+					response: { 200: NearbyEvent, ...read },
+				},
+			},
+			async (req) => events.nearby(req.user.sub, req.query),
 		);
 
 		app.get(
@@ -94,12 +113,16 @@ export const eventsRoutes =
 				schema: {
 					summary: 'Update an event (owner)',
 					description:
-						'Making a public event private removes from its live room whoever can no longer see it. Switching to the LOCATION license needs Premium (403 PREMIUM_REQUIRED).',
+						'Making a public event private removes from its live room whoever can no longer see it. Switching to the LOCATION license needs Premium (403 PREMIUM_REQUIRED). 409 BEACON_TAKEN when another event uses the beacon.',
 					tags,
 					security,
 					params: EventIdParams,
 					body: UpdateEventBody,
-					response: { 200: EventDetail, ...owned },
+					response: {
+						200: EventDetail,
+						...owned,
+						409: ErrorBody.describe('BEACON_TAKEN'),
+					},
 				},
 			},
 			async (req) => events.update(req.user.sub, req.params.id, req.body),

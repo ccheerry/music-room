@@ -178,6 +178,7 @@ const RULES: Record<string, Rule> = {
 	'GET /genres': { as: 'open' },
 	'GET /events': { as: 'open' },
 	'POST /events': { as: 'open' },
+	'GET /events/nearby': { as: 'guarded' },
 	'GET /events/{id}': { as: 'guarded' },
 	'PATCH /events/{id}': { as: 'guarded', body: { name: 'Taken over' } },
 	'DELETE /events/{id}': { as: 'guarded' },
@@ -209,6 +210,8 @@ const RULES: Record<string, Rule> = {
 	'DELETE /devices/{id}/grants/{userId}': { as: 'guarded' },
 };
 
+const VICTIM_BEACON = { uuid: '0f6d7c1e-0000-4000-8000-00000000b3ac', major: 7, minor: 7 };
+
 describe('authorization audit: every route as a stranger', () => {
 	const SECRET = 'zq-secret';
 	let victim: TestUser;
@@ -227,6 +230,7 @@ describe('authorization audit: every route as a stranger', () => {
 			await call(t, 'POST', '/events', victim, {
 				name: `${SECRET}-event`,
 				visibility: 'PRIVATE',
+				beacon: VICTIM_BEACON,
 			})
 		).json();
 		await call(t, 'POST', `/events/${event.id}/tracks`, victim, { deezerId: 7001 });
@@ -274,7 +278,12 @@ describe('authorization audit: every route as a stranger', () => {
 			.replace('{deezerId}', '7001')
 			.replace('{provider}', 'google');
 	};
-	const query = (path: string) => (path === '/users' || path === '/tracks/search' ? '?q=v' : '');
+	const query = (path: string) =>
+		path === '/events/nearby'
+			? `?uuid=${VICTIM_BEACON.uuid}&major=${VICTIM_BEACON.major}&minor=${VICTIM_BEACON.minor}`
+			: path === '/users' || path === '/tracks/search'
+				? '?q=v'
+				: '';
 
 	it('has a rule for every route, and no rule for a route that is gone', () => {
 		expect(routes.length).toBeGreaterThan(50);

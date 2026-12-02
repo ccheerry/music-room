@@ -1,5 +1,8 @@
 import {
+	type Beacon,
+	type BeaconQuery,
 	type CreateEventBody,
+	type NearbyEvent,
 	type EventDetail,
 	type EventList,
 	type EventListQuery,
@@ -16,7 +19,8 @@ import type { Event, Prisma } from '../../generated/prisma/client.js';
 import { httpError } from '../../plugins/errors.js';
 import { isUniqueViolation } from '../auth/service.js';
 import { requirePremium } from '../plans/access.js';
-import { canSkip, isInvited, loadOwned, loadVisible, voteRefusal } from './access.js';
+import { toTrack } from '../catalog/service.js';
+import { canSkip, canView, isInvited, loadOwned, loadVisible, voteRefusal } from './access.js';
 import { QUEUE_ORDER } from './queue.js';
 
 const owner = { select: { id: true, displayName: true } } as const;
@@ -44,6 +48,29 @@ const zoneColumns = (zone: VoteZone | null | undefined) =>
 				voteStartsAt: zone ? new Date(zone.startsAt) : null,
 				voteEndsAt: zone ? new Date(zone.endsAt) : null,
 			};
+
+const beaconOf = (e: Event): Beacon | null =>
+	e.beaconUuid === null || e.beaconMajor === null || e.beaconMinor === null
+		? null
+		: { uuid: e.beaconUuid, major: e.beaconMajor, minor: e.beaconMinor };
+
+// Genre and beacon columns of a body; fields left out are kept as they are.
+const extraColumns = ({ genre, beacon }: { genre?: string | null; beacon?: Beacon | null }) => ({
+	...(genre !== undefined && { genre: genre || null }),
+	...(beacon !== undefined && {
+		beaconUuid: beacon?.uuid ?? null,
+		beaconMajor: beacon?.major ?? null,
+		beaconMinor: beacon?.minor ?? null,
+	}),
+});
+
+// The only unique column a user sets on an event is its beacon.
+const beaconTaken = (err: unknown): never => {
+	if (isUniqueViolation(err)) {
+		throw httpError(409, EventErrorCode.BeaconTaken, 'Another event already uses this beacon');
+	}
+	throw err;
+};
 
 export type EventHooks = {
 	// After an event is deleted or a user loses access to it.
@@ -131,20 +158,59 @@ export function createEventsService({
 			zone: zoneOf(event),
 			canVote: refusal === null || locationOnly,
 			canSkip: await canSkip(prisma, event, userId),
+			genre: event.genre,
+			beacon: event.ownerId === userId ? beaconOf(event) : null,
+		};
+	}
+
+	// A phone saw this beacon: the event it announces, if the user may see it.
+	async function nearby(userId: string, b: BeaconQuery): Promise<NearbyEvent> {
+		const event = await prisma.event.findUnique({
+			where: {
+				beaconUuid_beaconMajor_beaconMinor: {
+					beaconUuid: b.uuid,
+					beaconMajor: b.major,
+					beaconMinor: b.minor,
+				},
+			},
+		});
+		if (!event || !(await canView(prisma, event, userId))) {
+			throw httpError(404, 'NOT_FOUND', 'No event is announced by this beacon');
+		}
+		const current = event.currentEntryId
+			? await prisma.eventTrack.findUnique({
+					where: { id: event.currentEntryId },
+					include: { track: true },
+				})
+			: null;
+		const queued = await prisma.eventTrack.count({
+			where: { eventId: event.id, playedAt: null },
+		});
+		return {
+			...(await detail(userId, event.id)),
+			nowPlaying: current ? toTrack(current.track) : null,
+			queued,
 		};
 	}
 
 	async function create(userId: string, body: CreateEventBody): Promise<EventDetail> {
-		const { zone, ...rest } = CreateSchema.parse(body);
-		const event = await prisma.$transaction(async (tx) => {
-			// One creation at a time per owner: parallel calls cannot overrun the free quota.
-			await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
-			await requirePremium(tx, userId, 'events');
-			if (rest.voteLicense === 'LOCATION') await requirePremium(tx, userId, 'location');
-			return tx.event.create({
-				data: { ...rest, ownerId: userId, ...zoneColumns(zone ?? null) },
-			});
-		});
+		const { zone, genre, beacon, ...rest } = CreateSchema.parse(body);
+		const event = await prisma
+			.$transaction(async (tx) => {
+				// One creation at a time per owner: parallel calls cannot overrun the free quota.
+				await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+				await requirePremium(tx, userId, 'events');
+				if (rest.voteLicense === 'LOCATION') await requirePremium(tx, userId, 'location');
+				return tx.event.create({
+					data: {
+						...rest,
+						ownerId: userId,
+						...zoneColumns(zone ?? null),
+						...extraColumns({ genre, beacon }),
+					},
+				});
+			})
+			.catch(beaconTaken);
 		return detail(userId, event.id);
 	}
 
@@ -154,7 +220,7 @@ export function createEventsService({
 		body: UpdateEventBody,
 	): Promise<EventDetail> {
 		const event = await loadOwned(prisma, eventId, userId);
-		const { zone, ...rest } = body;
+		const { zone, genre, beacon, ...rest } = body;
 		const license = rest.voteLicense ?? event.voteLicense;
 		const nextZone = zone === undefined ? zoneOf(event) : zone;
 		if (license === 'LOCATION' && !nextZone) {
@@ -167,10 +233,17 @@ export function createEventsService({
 		if (license === 'LOCATION' && event.voteLicense !== 'LOCATION') {
 			await requirePremium(prisma, userId, 'location');
 		}
-		await prisma.event.update({
-			where: { id: eventId },
-			data: { ...rest, ...zoneColumns(zone), version: { increment: 1 } },
-		});
+		await prisma.event
+			.update({
+				where: { id: eventId },
+				data: {
+					...rest,
+					...zoneColumns(zone),
+					...extraColumns({ genre, beacon }),
+					version: { increment: 1 },
+				},
+			})
+			.catch(beaconTaken);
 		if (event.visibility === 'PUBLIC' && rest.visibility === 'PRIVATE') {
 			await hooks.onRestricted(eventId);
 		}
@@ -212,7 +285,7 @@ export function createEventsService({
 		return rows.map((r) => r.user);
 	}
 
-	return { list, detail, create, update, remove, invite, uninvite, invites };
+	return { list, detail, nearby, create, update, remove, invite, uninvite, invites };
 }
 
 export type EventsService = ReturnType<typeof createEventsService>;

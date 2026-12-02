@@ -196,11 +196,17 @@ model Event {
   currentStartedAt DateTime?
   version          Int         @default(0)
   createdAt        DateTime    @default(now())
+  genre            String?
+  // iBeacon announcing the event to phones nearby; one event per beacon.
+  beaconUuid       String?     @db.Uuid
+  beaconMajor      Int?
+  beaconMinor      Int?
 
   owner   User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   invites EventInvite[]
   entries EventTrack[]
 
+  @@unique([beaconUuid, beaconMajor, beaconMinor])
   @@index([ownerId])
   @@index([visibility, createdAt])
 }

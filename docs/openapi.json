@@ -5779,7 +5779,7 @@
 				"tags": [
 					"events"
 				],
-				"description": "The caller becomes the owner. A LOCATION vote license needs a zone. 403 PREMIUM_REQUIRED for a LOCATION license or a fourth event on the free plan.",
+				"description": "The caller becomes the owner. A LOCATION vote license needs a zone. 403 PREMIUM_REQUIRED for a LOCATION license or a fourth event on the free plan. 409 BEACON_TAKEN when another event uses the beacon.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -5847,6 +5847,38 @@
 											"endsAt"
 										],
 										"additionalProperties": false
+									},
+									"genre": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 40
+									},
+									"beacon": {
+										"nullable": true,
+										"type": "object",
+										"properties": {
+											"uuid": {
+												"type": "string",
+												"format": "uuid",
+												"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+											},
+											"major": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 65535
+											},
+											"minor": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 65535
+											}
+										},
+										"required": [
+											"uuid",
+											"major",
+											"minor"
+										],
+										"additionalProperties": false
 									}
 								},
 								"required": [
@@ -5856,7 +5888,13 @@
 								"example": {
 									"name": "Friday party",
 									"visibility": "PRIVATE",
-									"voteLicense": "INVITED"
+									"voteLicense": "INVITED",
+									"genre": "French house",
+									"beacon": {
+										"uuid": "f7826da6-4fa2-4e98-8024-bc5b71e0893e",
+										"major": 1,
+										"minor": 42
+									}
 								}
 							}
 						}
@@ -5966,6 +6004,37 @@
 										},
 										"canSkip": {
 											"type": "boolean"
+										},
+										"genre": {
+											"nullable": true,
+											"type": "string"
+										},
+										"beacon": {
+											"nullable": true,
+											"type": "object",
+											"properties": {
+												"uuid": {
+													"type": "string",
+													"format": "uuid",
+													"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+												},
+												"major": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 65535
+												},
+												"minor": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 65535
+												}
+											},
+											"required": [
+												"uuid",
+												"major",
+												"minor"
+											],
+											"additionalProperties": false
 										}
 									},
 									"required": [
@@ -5978,7 +6047,9 @@
 										"invited",
 										"zone",
 										"canVote",
-										"canSkip"
+										"canSkip",
+										"genre",
+										"beacon"
 									],
 									"additionalProperties": false,
 									"example": {
@@ -5994,7 +6065,9 @@
 										"invited": true,
 										"zone": null,
 										"canVote": true,
-										"canSkip": true
+										"canSkip": true,
+										"genre": "French house",
+										"beacon": null
 									}
 								}
 							}
@@ -6111,6 +6184,481 @@
 										}
 									},
 									"description": "PREMIUM_REQUIRED"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "BEACON_TAKEN",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"error": {
+											"type": "object",
+											"properties": {
+												"code": {
+													"type": "string"
+												},
+												"message": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"code",
+												"message"
+											],
+											"additionalProperties": false
+										}
+									},
+									"required": [
+										"error"
+									],
+									"additionalProperties": false,
+									"example": {
+										"error": {
+											"code": "NOT_FOUND",
+											"message": "Event not found"
+										}
+									},
+									"description": "BEACON_TAKEN"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many requests",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"error": {
+											"type": "object",
+											"properties": {
+												"code": {
+													"type": "string"
+												},
+												"message": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"code",
+												"message"
+											],
+											"additionalProperties": false
+										}
+									},
+									"required": [
+										"error"
+									],
+									"additionalProperties": false,
+									"example": {
+										"error": {
+											"code": "NOT_FOUND",
+											"message": "Event not found"
+										}
+									},
+									"description": "Too many requests"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/v1/events/nearby": {
+			"get": {
+				"summary": "Event announced by a beacon the phone sees",
+				"tags": [
+					"events"
+				],
+				"description": "The app scans for iBeacons and asks which event one announces: the event, its kind of music, what plays now and how many tracks wait. 404 when no event uses the beacon or the caller may not see it (private event, not invited).",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+						},
+						"in": "query",
+						"name": "uuid",
+						"required": true
+					},
+					{
+						"schema": {
+							"type": "number"
+						},
+						"in": "query",
+						"name": "major",
+						"required": true
+					},
+					{
+						"schema": {
+							"type": "number"
+						},
+						"in": "query",
+						"name": "minor",
+						"required": true
+					}
+				],
+				"security": [
+					{
+						"bearerAuth": []
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"id": {
+											"type": "string",
+											"format": "uuid",
+											"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+										},
+										"name": {
+											"type": "string"
+										},
+										"owner": {
+											"type": "object",
+											"properties": {
+												"id": {
+													"type": "string",
+													"format": "uuid",
+													"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+												},
+												"displayName": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"id",
+												"displayName"
+											],
+											"additionalProperties": false
+										},
+										"visibility": {
+											"type": "string",
+											"enum": [
+												"PUBLIC",
+												"PRIVATE"
+											]
+										},
+										"voteLicense": {
+											"type": "string",
+											"enum": [
+												"EVERYONE",
+												"INVITED",
+												"LOCATION"
+											]
+										},
+										"isOwner": {
+											"type": "boolean"
+										},
+										"invited": {
+											"type": "boolean"
+										},
+										"zone": {
+											"nullable": true,
+											"type": "object",
+											"properties": {
+												"lat": {
+													"type": "number",
+													"minimum": -90,
+													"maximum": 90
+												},
+												"lng": {
+													"type": "number",
+													"minimum": -180,
+													"maximum": 180
+												},
+												"radiusM": {
+													"type": "integer",
+													"minimum": 10,
+													"maximum": 50000
+												},
+												"startsAt": {
+													"type": "string",
+													"format": "date-time",
+													"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+												},
+												"endsAt": {
+													"type": "string",
+													"format": "date-time",
+													"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+												}
+											},
+											"required": [
+												"lat",
+												"lng",
+												"radiusM",
+												"startsAt",
+												"endsAt"
+											],
+											"additionalProperties": false
+										},
+										"canVote": {
+											"type": "boolean"
+										},
+										"canSkip": {
+											"type": "boolean"
+										},
+										"genre": {
+											"nullable": true,
+											"type": "string"
+										},
+										"beacon": {
+											"nullable": true,
+											"type": "object",
+											"properties": {
+												"uuid": {
+													"type": "string",
+													"format": "uuid",
+													"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+												},
+												"major": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 65535
+												},
+												"minor": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 65535
+												}
+											},
+											"required": [
+												"uuid",
+												"major",
+												"minor"
+											],
+											"additionalProperties": false
+										},
+										"nowPlaying": {
+											"nullable": true,
+											"type": "object",
+											"properties": {
+												"id": {
+													"type": "integer",
+													"minimum": 0,
+													"exclusiveMinimum": true,
+													"maximum": 9007199254740991
+												},
+												"title": {
+													"type": "string"
+												},
+												"artist": {
+													"type": "string"
+												},
+												"album": {
+													"type": "string"
+												},
+												"coverUrl": {
+													"nullable": true,
+													"type": "string",
+													"format": "uri"
+												},
+												"previewUrl": {
+													"nullable": true,
+													"type": "string",
+													"format": "uri"
+												},
+												"durationSec": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 9007199254740991
+												}
+											},
+											"required": [
+												"id",
+												"title",
+												"artist",
+												"album",
+												"coverUrl",
+												"previewUrl",
+												"durationSec"
+											],
+											"additionalProperties": false,
+											"example": {
+												"id": 3135563,
+												"title": "Veridis Quo",
+												"artist": "Daft Punk",
+												"album": "Discovery",
+												"coverUrl": "https://cdn-images.dzcdn.net/images/cover/discovery/250x250.jpg",
+												"previewUrl": "https://cdnt-preview.dzcdn.net/api/1/1/veridis-quo.mp3",
+												"durationSec": 345
+											}
+										},
+										"queued": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 9007199254740991
+										}
+									},
+									"required": [
+										"id",
+										"name",
+										"owner",
+										"visibility",
+										"voteLicense",
+										"isOwner",
+										"invited",
+										"zone",
+										"canVote",
+										"canSkip",
+										"genre",
+										"beacon",
+										"nowPlaying",
+										"queued"
+									],
+									"additionalProperties": false,
+									"example": {
+										"id": "7bae8d33-fb98-466a-aa16-476866475b06",
+										"name": "Friday party",
+										"owner": {
+											"id": "2f29243a-774a-44f0-bb2b-c653b61e7bf1",
+											"displayName": "Alice"
+										},
+										"visibility": "PRIVATE",
+										"voteLicense": "INVITED",
+										"isOwner": false,
+										"invited": true,
+										"zone": null,
+										"canVote": true,
+										"canSkip": true,
+										"genre": "French house",
+										"beacon": null,
+										"nowPlaying": {
+											"id": 3135563,
+											"title": "Veridis Quo",
+											"artist": "Daft Punk",
+											"album": "Discovery",
+											"coverUrl": "https://cdn-images.dzcdn.net/images/cover/discovery/250x250.jpg",
+											"previewUrl": "https://cdnt-preview.dzcdn.net/api/1/1/veridis-quo.mp3",
+											"durationSec": 345
+										},
+										"queued": 12
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"error": {
+											"type": "object",
+											"properties": {
+												"code": {
+													"type": "string"
+												},
+												"message": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"code",
+												"message"
+											],
+											"additionalProperties": false
+										}
+									},
+									"required": [
+										"error"
+									],
+									"additionalProperties": false,
+									"example": {
+										"error": {
+											"code": "NOT_FOUND",
+											"message": "Event not found"
+										}
+									}
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"error": {
+											"type": "object",
+											"properties": {
+												"code": {
+													"type": "string"
+												},
+												"message": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"code",
+												"message"
+											],
+											"additionalProperties": false
+										}
+									},
+									"required": [
+										"error"
+									],
+									"additionalProperties": false,
+									"example": {
+										"error": {
+											"code": "NOT_FOUND",
+											"message": "Event not found"
+										}
+									}
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Default Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"error": {
+											"type": "object",
+											"properties": {
+												"code": {
+													"type": "string"
+												},
+												"message": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"code",
+												"message"
+											],
+											"additionalProperties": false
+										}
+									},
+									"required": [
+										"error"
+									],
+									"additionalProperties": false,
+									"example": {
+										"error": {
+											"code": "NOT_FOUND",
+											"message": "Event not found"
+										}
+									}
 								}
 							}
 						}
@@ -6280,6 +6828,37 @@
 										},
 										"canSkip": {
 											"type": "boolean"
+										},
+										"genre": {
+											"nullable": true,
+											"type": "string"
+										},
+										"beacon": {
+											"nullable": true,
+											"type": "object",
+											"properties": {
+												"uuid": {
+													"type": "string",
+													"format": "uuid",
+													"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+												},
+												"major": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 65535
+												},
+												"minor": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 65535
+												}
+											},
+											"required": [
+												"uuid",
+												"major",
+												"minor"
+											],
+											"additionalProperties": false
 										}
 									},
 									"required": [
@@ -6292,7 +6871,9 @@
 										"invited",
 										"zone",
 										"canVote",
-										"canSkip"
+										"canSkip",
+										"genre",
+										"beacon"
 									],
 									"additionalProperties": false,
 									"example": {
@@ -6308,7 +6889,9 @@
 										"invited": true,
 										"zone": null,
 										"canVote": true,
-										"canSkip": true
+										"canSkip": true,
+										"genre": "French house",
+										"beacon": null
 									}
 								}
 							}
@@ -6474,7 +7057,7 @@
 				"tags": [
 					"events"
 				],
-				"description": "Making a public event private removes from its live room whoever can no longer see it. Switching to the LOCATION license needs Premium (403 PREMIUM_REQUIRED).",
+				"description": "Making a public event private removes from its live room whoever can no longer see it. Switching to the LOCATION license needs Premium (403 PREMIUM_REQUIRED). 409 BEACON_TAKEN when another event uses the beacon.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -6538,6 +7121,38 @@
 											"radiusM",
 											"startsAt",
 											"endsAt"
+										],
+										"additionalProperties": false
+									},
+									"genre": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 40
+									},
+									"beacon": {
+										"nullable": true,
+										"type": "object",
+										"properties": {
+											"uuid": {
+												"type": "string",
+												"format": "uuid",
+												"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+											},
+											"major": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 65535
+											},
+											"minor": {
+												"type": "integer",
+												"minimum": 0,
+												"maximum": 65535
+											}
+										},
+										"required": [
+											"uuid",
+											"major",
+											"minor"
 										],
 										"additionalProperties": false
 									}
@@ -6673,6 +7288,37 @@
 										},
 										"canSkip": {
 											"type": "boolean"
+										},
+										"genre": {
+											"nullable": true,
+											"type": "string"
+										},
+										"beacon": {
+											"nullable": true,
+											"type": "object",
+											"properties": {
+												"uuid": {
+													"type": "string",
+													"format": "uuid",
+													"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+												},
+												"major": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 65535
+												},
+												"minor": {
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 65535
+												}
+											},
+											"required": [
+												"uuid",
+												"major",
+												"minor"
+											],
+											"additionalProperties": false
 										}
 									},
 									"required": [
@@ -6685,7 +7331,9 @@
 										"invited",
 										"zone",
 										"canVote",
-										"canSkip"
+										"canSkip",
+										"genre",
+										"beacon"
 									],
 									"additionalProperties": false,
 									"example": {
@@ -6701,7 +7349,9 @@
 										"invited": true,
 										"zone": null,
 										"canVote": true,
-										"canSkip": true
+										"canSkip": true,
+										"genre": "French house",
+										"beacon": null
 									}
 								}
 							}
@@ -6855,6 +7505,45 @@
 											"message": "Event not found"
 										}
 									}
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "BEACON_TAKEN",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"error": {
+											"type": "object",
+											"properties": {
+												"code": {
+													"type": "string"
+												},
+												"message": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"code",
+												"message"
+											],
+											"additionalProperties": false
+										}
+									},
+									"required": [
+										"error"
+									],
+									"additionalProperties": false,
+									"example": {
+										"error": {
+											"code": "NOT_FOUND",
+											"message": "Event not found"
+										}
+									},
+									"description": "BEACON_TAKEN"
 								}
 							}
 						}
