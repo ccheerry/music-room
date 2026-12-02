@@ -29,6 +29,9 @@ const owned = { ...read, 403: ErrorBody };
 const editing = {
 	...owned,
 	409: StaleResponse.describe('STALE: an entry named in the request no longer exists'),
+	422: ErrorBody.describe(
+		'IDEMPOTENCY_KEY_REUSED: the key was already used on another playlist or for another operation',
+	),
 };
 
 export const playlistsRoutes =
@@ -207,7 +210,7 @@ export const playlistsRoutes =
 					response: {
 						200: PlaylistState,
 						...editing,
-						422: ErrorBody,
+						422: ErrorBody.describe('LIST_FULL, or IDEMPOTENCY_KEY_REUSED'),
 						502: ErrorBody,
 						503: ErrorBody,
 					},

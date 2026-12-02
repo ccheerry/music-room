@@ -88,7 +88,8 @@ export function createUsersService({
 	async function search({ q, limit, offset }: UserSearchQuery): Promise<UserList> {
 		const rows = await prisma.user.findMany({
 			where: {
-				displayName: { startsWith: q, mode: 'insensitive' },
+				// ILIKE 'q%', served by the trigram index; wildcards typed by the user are literal.
+				displayName: { startsWith: q.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' },
 				emailVerifiedAt: { not: null },
 			},
 			select: { id: true, displayName: true },

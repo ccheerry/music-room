@@ -125,3 +125,69 @@ describe('GET /playlists', () => {
 		expect(await cover()).toBe('https://cdn.deezer.test/cover/8002.jpg');
 	});
 });
+
+describe('authorization of every route', () => {
+	it('members: listed for a member and a stranger of a public playlist, managed by the owner only', async () => {
+		const id = await createPlaylist();
+		for (const user of [member, stranger]) {
+			expect((await call(t, 'GET', `/playlists/${id}/members`, user)).statusCode).toBe(200);
+			expect(
+				(await call(t, 'DELETE', `/playlists/${id}/members/${member.id}`, user)).statusCode,
+			).toBe(403);
+		}
+		expect((await call(t, 'GET', `/playlists/${id}/members`, owner)).json()).toHaveLength(1);
+	});
+
+	it('members of a private playlist: 404 for a stranger, read-only for a member', async () => {
+		const id = await createPlaylist({ visibility: 'PRIVATE' });
+		expect((await call(t, 'GET', `/playlists/${id}/members`, stranger)).statusCode).toBe(404);
+		expect(
+			(await call(t, 'DELETE', `/playlists/${id}/members/${member.id}`, stranger)).statusCode,
+		).toBe(404);
+		expect((await call(t, 'GET', `/playlists/${id}/members`, member)).statusCode).toBe(200);
+	});
+
+	it('public playlist with the INVITED license: a stranger cannot move or remove, a member can', async () => {
+		const id = await createPlaylist({ editLicense: 'INVITED' });
+		await call(t, 'POST', `/playlists/${id}/entries`, owner, { deezerId: 9001 });
+		const state = (
+			await call(t, 'POST', `/playlists/${id}/entries`, owner, { deezerId: 9002 })
+		).json() as { entries: { id: string }[] };
+		const [first, second] = state.entries as [{ id: string }, { id: string }];
+		const moveAs = (user: TestUser) =>
+			call(t, 'PATCH', `/playlists/${id}/entries/${second.id}`, user, { afterEntryId: null });
+		const removeAs = (user: TestUser) =>
+			call(t, 'DELETE', `/playlists/${id}/entries/${first.id}`, user);
+
+		expect((await moveAs(stranger)).statusCode).toBe(403);
+		expect((await removeAs(stranger)).json().error.code).toBe('CANNOT_EDIT');
+		expect((await moveAs(member)).statusCode).toBe(200);
+		expect((await removeAs(member)).statusCode).toBe(200);
+	});
+
+	it('a stranger can neither change nor delete a public playlist', async () => {
+		const id = await createPlaylist();
+		expect(
+			(await call(t, 'PATCH', `/playlists/${id}`, stranger, { name: 'x' })).statusCode,
+		).toBe(403);
+		expect((await call(t, 'DELETE', `/playlists/${id}`, stranger)).statusCode).toBe(403);
+		expect((await call(t, 'GET', `/playlists/${id}`, owner)).json().name).toBe('Mix');
+	});
+});
+
+describe('GET /playlists covers', () => {
+	it('gives every playlist of a page the cover of its own first track', async () => {
+		const name = `Covers ${crypto.randomUUID().slice(0, 6)}`;
+		const ids = [await createPlaylist({ name }), await createPlaylist({ name })];
+		for (const [i, id] of ids.entries()) {
+			await call(t, 'POST', `/playlists/${id}/entries`, owner, { deezerId: 8100 + i });
+			await call(t, 'POST', `/playlists/${id}/entries`, owner, { deezerId: 8200 + i });
+		}
+		const items = (
+			await call(t, 'GET', `/playlists?scope=mine&q=${encodeURIComponent(name)}`, owner)
+		).json().items as { id: string; coverUrl: string }[];
+		const cover = (id: string) => items.find((p) => p.id === id)?.coverUrl;
+		expect(cover(ids[0]!)).toBe('https://cdn.deezer.test/cover/8100.jpg');
+		expect(cover(ids[1]!)).toBe('https://cdn.deezer.test/cover/8101.jpg');
+	});
+});

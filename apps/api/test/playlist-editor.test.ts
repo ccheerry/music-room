@@ -14,6 +14,7 @@ import {
 	type TestApp,
 	type TestUser,
 } from './helpers.js';
+import { purgeAppliedOps } from '../src/modules/playlists/editor.js';
 
 type State = {
 	version: number;
@@ -141,6 +142,53 @@ describe('size limit', () => {
 	});
 });
 
+describe('position length', () => {
+	it('rewrites the positions once a key grows past 64 characters, keeping the order', async () => {
+		const { id } = await playlistWith(1);
+		const c = (await read(id)).entries[0]!;
+		// Two neighbours so close that anything between them is longer than 64 characters.
+		const tight = `a0${'V'.repeat(62)}`;
+		await t.prisma.playlistEntry.createMany({
+			data: [tight, `${tight}V`].map((position) => ({
+				playlistId: id,
+				trackId: c.track.id,
+				position,
+				addedById: owner().id,
+			})),
+		});
+		const before = await read(id);
+		// c sorts first ("a0"), then the two tight neighbours.
+		const [, a, b] = before.entries.map((e) => e.id) as [string, string, string];
+		const res = await move(owner(), id, c.id, a);
+		expect(res.statusCode).toBe(200);
+		const after = await read(id);
+		expect(after.entries.map((e) => e.id)).toEqual([a, c.id, b]);
+		expect(after.entries.every((e) => e.position.length <= 64)).toBe(true);
+		expect(sortedUnique(after.entries.map((e) => e.position))).toBe(true);
+		expect(after.version).toBe(before.version + 1);
+	});
+});
+
+describe('broadcasts', () => {
+	it('coalesces a burst of changes, the last broadcast is the final state', async () => {
+		const { id } = await playlistWith(0);
+		const socket = await connectSocket(url, owner());
+		sockets.push(socket);
+		await emitAck(socket, 'room:join', { kind: 'playlist', id });
+		const received: State[] = [];
+		socket.on('playlist:state', (s: State) => received.push(s));
+		await Promise.all(
+			Array.from({ length: 20 }, (_, i) =>
+				call(t, 'POST', `/playlists/${id}/entries`, anyone(i), { deezerId: 600 + i }),
+			),
+		);
+		const final = await read(id);
+		await new Promise((r) => setTimeout(r, 500));
+		expect(received.length).toBeLessThan(10);
+		expect(received.at(-1)).toEqual(final);
+	});
+});
+
 describe('room access', () => {
 	it('making a playlist private removes the strangers from its room', async () => {
 		const { id } = await playlistWith(1);
@@ -214,7 +262,7 @@ describe('concurrency', () => {
 		const others = state.entries.slice(1).map((e) => e.id);
 		await Promise.all(others.map((after, i) => move(anyone(i), id, moving, after)));
 		const final = await read(id);
-		await new Promise((r) => setTimeout(r, 200));
+		await new Promise((r) => setTimeout(r, 500));
 
 		const at = final.entries.findIndex((e) => e.id === moving);
 		expect(others).toContain(final.entries[at - 1]!.id);
@@ -367,6 +415,66 @@ describe('idempotency keys (offline replay)', () => {
 		);
 		expect(late.statusCode).toBe(409);
 		expect(late.json().state.entries).toHaveLength(0);
+	});
+
+	it('refuses a key reused on another playlist, applying nothing', async () => {
+		const [a, b] = [(await playlistWith(0)).id, (await playlistWith(0)).id];
+		const key = randomUUID();
+		await withKey(owner(), 'POST', `/playlists/${a}/entries`, key, { deezerId: 506 });
+		const reused = await withKey(owner(), 'POST', `/playlists/${b}/entries`, key, {
+			deezerId: 506,
+		});
+		expect(reused.statusCode).toBe(422);
+		expect(reused.json().error.code).toBe('IDEMPOTENCY_KEY_REUSED');
+		expect((await read(b)).entries).toHaveLength(0);
+	});
+
+	it('refuses a key reused for a different operation on the same playlist', async () => {
+		const { id, state } = await playlistWith(2);
+		const key = randomUUID();
+		await withKey(owner(), 'POST', `/playlists/${id}/entries`, key, { deezerId: 507 });
+		const otherBody = await withKey(owner(), 'POST', `/playlists/${id}/entries`, key, {
+			deezerId: 508,
+		});
+		const otherOp = await withKey(
+			owner(),
+			'PATCH',
+			`/playlists/${id}/entries/${state.entries[1]!.id}`,
+			key,
+			{ afterEntryId: null },
+		);
+		expect([otherBody.statusCode, otherOp.statusCode]).toEqual([422, 422]);
+		expect(order(await read(id))).toEqual([100, 101, 507]);
+	});
+
+	it('one key used on two playlists at once: one applies, the other is refused, never a 500', async () => {
+		const [a, b] = [(await playlistWith(0)).id, (await playlistWith(0)).id];
+		const key = randomUUID();
+		const results = await Promise.all(
+			[a, b, a, b].map((id) =>
+				withKey(owner(), 'POST', `/playlists/${id}/entries`, key, { deezerId: 509 }),
+			),
+		);
+		const codes = results.map((r) => r.statusCode);
+		expect(codes.every((c) => c === 200 || c === 422)).toBe(true);
+		const sizes = [(await read(a)).entries.length, (await read(b)).entries.length];
+		expect(sizes.sort()).toEqual([0, 1]);
+	});
+
+	it('purges keys older than a week', async () => {
+		const { id } = await playlistWith(0);
+		const old = randomUUID();
+		await t.prisma.appliedOp.create({
+			data: {
+				userId: owner().id,
+				key: old,
+				playlistId: id,
+				opHash: 'x',
+				createdAt: new Date(Date.now() - 8 * 24 * 3600 * 1000),
+			},
+		});
+		await purgeAppliedOps(t.prisma);
+		expect(await t.prisma.appliedOp.findMany({ where: { key: old } })).toEqual([]);
 	});
 
 	it('refuses a key that is not a uuid', async () => {

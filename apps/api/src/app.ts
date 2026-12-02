@@ -1,4 +1,4 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, LogController } from 'fastify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
@@ -70,6 +70,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 		logger: { level: env.LOG_LEVEL },
 		bodyLimit: BODY_LIMIT_BYTES,
 		trustProxy: env.TRUST_PROXY,
+		// Each request already logs one 'action' line when it ends.
+		logController: new LogController({ disableRequestLogging: true }),
 	}).withTypeProvider<ZodTypeProvider>();
 	app.setValidatorCompiler(validatorCompiler);
 	app.setSerializerCompiler(serializerCompiler);
@@ -91,7 +93,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 		},
 	}));
 	await registerAuth(app, env);
-	const actionLog = createActionLogWriter(prisma, app.log);
+	const actionLog = createActionLogWriter(prisma, app.log, {
+		retentionDays: env.ACTION_LOG_RETENTION_DAYS,
+	});
 	registerActionLog(app, actionLog);
 	// Every route: a budget per logged-in user, per address otherwise. Runs before anything
 	// is parsed; routes add stricter buckets of their own.
@@ -132,6 +136,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 		log: app.log,
 		signAccess: (claims) => app.jwt.sign(claims),
 		linkBase: env.APP_LINK_URL,
+		endSockets: (room, except) =>
+			(except ? io.in(room).except(except) : io.in(room)).disconnectSockets(true),
 	});
 	await app.register(healthRoutes(prisma, env.HEALTH_VERBOSE), { prefix: API_PREFIX });
 	await app.register(authRoutes(auth, env.AUTH_RATE_LIMIT_MAX), { prefix: API_PREFIX });
@@ -159,6 +165,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 			},
 			onAccessLost: (eventId, userId) => realtime.kick(userId, `event:${eventId}`),
 			onRestricted: (eventId) => realtime.recheck(`event:${eventId}`),
+			onChanged: (eventId) => queue.broadcast(eventId),
 		},
 	});
 	realtime.registerRoom('event', async (userId, id) => {
@@ -171,17 +178,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 	const editor = createPlaylistEditor({
 		prisma,
 		catalog,
-		broadcast: (state) =>
-			realtime.emitTo(`playlist:${state.playlistId}`, 'playlist:state', state),
+		emit: (state) => realtime.emitTo(`playlist:${state.playlistId}`, 'playlist:state', state),
 	});
+	app.addHook('onClose', async () => editor.stop());
 	const playlists = createPlaylistsService({
 		prisma,
 		hooks: {
-			onChanged: (id) =>
-				void editor
-					.state(id)
-					.then((state) => realtime.emitTo(`playlist:${id}`, 'playlist:state', state))
-					.catch(() => undefined),
+			onChanged: (id) => editor.changed(id),
 			onDeleted: (id) =>
 				realtime.emitTo(`playlist:${id}`, 'playlist:deleted', { playlistId: id }),
 			onAccessLost: (id, userId) => realtime.kick(userId, `playlist:${id}`),

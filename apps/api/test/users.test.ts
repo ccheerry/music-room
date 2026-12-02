@@ -119,4 +119,15 @@ describe('GET /users?q=', () => {
 		expect(rest.json()).toMatchObject({ hasMore: false });
 		expect(rest.json().items).toHaveLength(1);
 	});
+	it('takes % and _ literally', async () => {
+		const name = `W_${crypto.randomUUID().slice(0, 8)}`;
+		const user = await createUser(t, name);
+		const ids = async (q: string) =>
+			(await call(t, 'GET', `/users?q=${encodeURIComponent(q)}`, owner))
+				.json()
+				.items.map((u: { id: string }) => u.id);
+		expect(await ids('%')).not.toContain(user.id);
+		expect(await ids(name.replace('_', '%'))).toEqual([]);
+		expect(await ids(name.slice(0, 8))).toEqual([user.id]);
+	});
 });

@@ -42,6 +42,17 @@ export function createPlaylistsService({
 		member,
 	});
 
+	// Cover of the first track of each playlist, one query for the whole page.
+	async function firstCovers(ids: string[]): Promise<Map<string, string | null>> {
+		if (ids.length === 0) return new Map();
+		const rows = await prisma.$queryRaw<{ playlistId: string; coverUrl: string | null }[]>`
+			SELECT DISTINCT ON (e."playlistId") e."playlistId", t."coverUrl"
+			FROM "PlaylistEntry" e JOIN "Track" t ON t."deezerId" = e."trackId"
+			WHERE e."playlistId" = ANY(${ids}::uuid[])
+			ORDER BY e."playlistId", e.position`;
+		return new Map(rows.map((r) => [r.playlistId, r.coverUrl]));
+	}
+
 	async function list(
 		userId: string,
 		{ scope, q, limit, offset }: PlaylistListQuery,
@@ -63,20 +74,17 @@ export function createPlaylistsService({
 			include: {
 				owner,
 				members: { where: { userId }, select: { userId: true } },
-				entries: {
-					orderBy: { position: 'asc' },
-					take: 1,
-					select: { track: { select: { coverUrl: true } } },
-				},
 			},
 			orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
 			skip: offset,
 			take: limit + 1,
 		});
+		const page = rows.slice(0, limit);
+		const covers = await firstCovers(page.map((p) => p.id));
 		return {
-			items: rows.slice(0, limit).map((p) => ({
+			items: page.map((p) => ({
 				...summary(p, userId, p.members.length > 0),
-				coverUrl: p.entries[0]?.track.coverUrl ?? null,
+				coverUrl: covers.get(p.id) ?? null,
 			})),
 			hasMore: rows.length > limit,
 		};

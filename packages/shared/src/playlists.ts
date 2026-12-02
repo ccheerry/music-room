@@ -64,7 +64,7 @@ export const PlaylistEntry = z.object({
 });
 export type PlaylistEntry = z.infer<typeof PlaylistEntry>;
 
-// Broadcast to playlist:<id> after every change, entries in order.
+// Broadcast to playlist:<id> after changes, at most one every 200 ms, entries in order.
 export const PlaylistState = z.object({
 	playlistId: z.uuid(),
 	version: z.number().int(),
@@ -83,10 +83,20 @@ export const MoveEntryBody = z.strictObject({ afterEntryId: z.uuid().nullable() 
 export type MoveEntryBody = z.infer<typeof MoveEntryBody>;
 
 // Optional on every entry operation: the same key sent twice is applied once (offline outbox,
-// retry after a lost answer).
+// retry after a lost answer). A key names one operation: reused on another playlist or with
+// another body it is refused with 422 IDEMPOTENCY_KEY_REUSED.
 export const OpKeyHeaders = z.object({
-	'idempotency-key': z.uuid().optional().describe('Applied once per key and user'),
+	'idempotency-key': z
+		.uuid()
+		.optional()
+		.describe('Applied once per key and user; a new key for every new operation'),
 });
+
+export const PlaylistErrorCode = {
+	CannotEdit: 'CANNOT_EDIT',
+	Stale: 'STALE',
+	IdempotencyKeyReused: 'IDEMPOTENCY_KEY_REUSED',
+} as const;
 
 export const PlaylistIdParams = z.strictObject({ id: z.uuid() });
 export const PlaylistEntryParams = z.strictObject({ id: z.uuid(), entryId: z.uuid() });
