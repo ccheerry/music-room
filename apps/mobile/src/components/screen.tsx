@@ -5,6 +5,7 @@ import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
+import { useGutter } from '@/hooks/use-gutter';
 import { useTheme } from '@/hooks/use-theme';
 
 type ScreenProps = {
@@ -21,6 +22,7 @@ type ScreenProps = {
 // bar; with a large title there is no header, so the page pads itself below the status bar.
 export function Screen({ children, reorderable, title, action }: ScreenProps) {
 	const theme = useTheme();
+	const gutter = useGutter();
 	// Read from context: unit tests render screens without a provider.
 	const topInset = useContext(SafeAreaInsetsContext)?.top ?? 0;
 	const Scroll = reorderable ? ScrollViewContainer : ScrollView;
@@ -29,7 +31,11 @@ export function Screen({ children, reorderable, title, action }: ScreenProps) {
 			contentInsetAdjustmentBehavior={title ? 'never' : 'automatic'}
 			keyboardShouldPersistTaps="handled"
 			style={{ backgroundColor: theme.background }}
-			contentContainerStyle={[styles.container, title ? { paddingTop: topInset } : null]}
+			contentContainerStyle={[
+				styles.container,
+				{ paddingHorizontal: gutter },
+				title ? { paddingTop: topInset } : null,
+			]}
 		>
 			{title ? (
 				<View style={styles.titleRow}>
@@ -48,18 +54,18 @@ const styles = StyleSheet.create({
 	// Readable column on tablets; full width on phones.
 	container: {
 		alignSelf: 'center',
-		gap: Spacing.three,
+		gap: Spacing.four,
 		maxWidth: 720,
 		width: '100%',
 		paddingBottom: Spacing.five,
-		paddingHorizontal: Spacing.three,
 		paddingTop: Spacing.two,
 	},
 	titleRow: {
 		alignItems: 'center',
 		flexDirection: 'row',
 		justifyContent: 'space-between',
-		paddingTop: Spacing.three,
+		paddingBottom: Spacing.one,
+		paddingTop: Spacing.four,
 	},
 	title: { flex: 1 },
 	actions: { flexDirection: 'row', marginRight: -Spacing.two },

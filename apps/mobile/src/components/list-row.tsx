@@ -3,14 +3,14 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon, type IconName } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 type ListRowProps = {
 	title: string;
 	subtitle?: string;
 	onPress?: () => void;
-	// A leading symbol in a tinted tile, or a custom leading node (avatar, cover).
+	// A leading symbol, or a custom leading node (avatar, cover).
 	icon?: IconName;
 	leading?: ReactNode;
 	// Buttons or badges on the right.
@@ -39,14 +39,7 @@ export function ListRow({
 				style={({ pressed }) => [styles.main, pressed && styles.pressed]}
 			>
 				{icon ? (
-					<View
-						style={[
-							styles.tile,
-							{
-								backgroundColor: theme.backgroundSelected,
-							},
-						]}
-					>
+					<View style={styles.tile}>
 						<Icon
 							name={icon}
 							size={18}
@@ -84,15 +77,9 @@ const styles = StyleSheet.create({
 		flex: 1,
 		flexDirection: 'row',
 		gap: Spacing.three - 4,
-		paddingVertical: 10,
+		paddingVertical: 12,
 	},
-	tile: {
-		alignItems: 'center',
-		borderRadius: Radius.small,
-		height: 32,
-		justifyContent: 'center',
-		width: 32,
-	},
+	tile: { alignItems: 'center', height: 32, justifyContent: 'center', width: 24 },
 	text: { flex: 1, gap: 1 },
 	pressed: { opacity: 0.6 },
 });

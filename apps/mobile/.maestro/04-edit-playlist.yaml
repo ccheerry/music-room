@@ -14,15 +14,15 @@ appId: ${APP_ID}
 - hideKeyboard
 - tapOn: 'Create playlist'
 - assertVisible: 'No tracks yet'
-- tapOn: 'Add a track'
+- tapOn: 'Add track'
 - tapOn: 'Search tracks'
 - inputText: 'daft punk'
 - hideKeyboard
 - tapOn:
     text: 'Add'
     index: 0
-- assertVisible: 'Play in order'
-- tapOn: 'Add a track'
+- assertVisible: 'Play'
+- tapOn: 'Add track'
 - tapOn: 'Search tracks'
 - inputText: 'queen'
 - hideKeyboard

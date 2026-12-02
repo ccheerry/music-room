@@ -121,7 +121,7 @@ describe('Control tab', () => {
 			includeHiddenElements: true,
 		});
 		const palette = [Colors.light, Colors.dark];
-		expect(palette.map((c) => c.success)).toContain(on!.props.style.at(-1).backgroundColor);
+		expect(palette.map((c) => c.signal)).toContain(on!.props.style.at(-1).backgroundColor);
 		expect(palette.map((c) => c.textTertiary)).toContain(
 			off!.props.style.at(-1).backgroundColor,
 		);

@@ -11,7 +11,7 @@ import { Icon } from '@/components/icon';
 import { QueryStatus } from '@/components/query-status';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing, tabular } from '@/constants/theme';
+import { Spacing, tabular } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 function OfferCard({
@@ -32,8 +32,7 @@ function OfferCard({
 			style={[
 				styles.card,
 				{
-					backgroundColor: theme.backgroundElement,
-					borderColor: current ? theme.accent : 'transparent',
+					borderColor: current ? theme.text : theme.separator,
 				},
 			]}
 		>
@@ -120,8 +119,7 @@ export default function PlanScreen() {
 
 const styles = StyleSheet.create({
 	card: {
-		borderRadius: Radius.large,
-		borderWidth: 2,
+		borderWidth: 1,
 		gap: Spacing.two,
 		padding: Spacing.three,
 	},

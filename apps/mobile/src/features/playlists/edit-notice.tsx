@@ -91,7 +91,7 @@ const styles = StyleSheet.create({
 	bar: {
 		alignItems: 'center',
 		borderRadius: Radius.medium,
-		borderWidth: StyleSheet.hairlineWidth,
+		borderWidth: 1,
 		elevation: 6,
 		flexDirection: 'row',
 		gap: Spacing.two,

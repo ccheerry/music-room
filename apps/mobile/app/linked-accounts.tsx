@@ -10,7 +10,7 @@ import { Button } from '@/components/button';
 import { QueryStatus } from '@/components/query-status';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { socialEnabled } from '@/features/social/config';
 import { ProviderButton } from '@/features/social/provider-buttons';
@@ -50,10 +50,7 @@ export default function LinkedAccountsScreen() {
 			{PROVIDERS.map(({ provider, name }) => {
 				const linked = me.data.providers.includes(provider);
 				return (
-					<View
-						key={provider}
-						style={[styles.card, { backgroundColor: theme.backgroundElement }]}
-					>
+					<View key={provider} style={[styles.card, { borderColor: theme.separator }]}>
 						<ThemedText type="headline">
 							{name}: {linked ? 'linked' : 'not linked'}
 						</ThemedText>
@@ -83,5 +80,5 @@ export default function LinkedAccountsScreen() {
 }
 
 const styles = StyleSheet.create({
-	card: { borderRadius: Radius.large, gap: Spacing.three - 4, padding: Spacing.three },
+	card: { borderWidth: 1, gap: Spacing.three - 4, padding: Spacing.three },
 });

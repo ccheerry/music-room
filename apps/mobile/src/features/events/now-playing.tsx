@@ -9,7 +9,7 @@ import { Cover } from '@/features/catalog/track-row';
 import { useTheme } from '@/hooks/use-theme';
 
 // Large enough to read from arm's length, small enough to leave "Up next" in view.
-const COVER_MAX = 280;
+const COVER_MAX = 160;
 
 const clock = (sec: number) =>
 	`${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
@@ -43,14 +43,11 @@ export function NowPlaying({ current, idleHint, action }: NowPlayingProps) {
 
 	if (!current) {
 		return (
-			<View style={[styles.idle, { backgroundColor: theme.backgroundElement }]}>
-				<Cover uri={null} size={64} />
-				<View style={styles.idleText}>
-					<ThemedText type="headline">Nothing is playing</ThemedText>
-					<ThemedText type="small" themeColor="textSecondary">
-						{idleHint}
-					</ThemedText>
-				</View>
+			<View style={styles.idle}>
+				<ThemedText type="defaultBold">Nothing is playing</ThemedText>
+				<ThemedText type="small" themeColor="textSecondary">
+					{idleHint}
+				</ThemedText>
 			</View>
 		);
 	}
@@ -59,14 +56,20 @@ export function NowPlaying({ current, idleHint, action }: NowPlayingProps) {
 		Math.max(0, (now - Date.parse(current.startedAt)) / 1000),
 	);
 	const progress = elapsed / PREVIEW_SEC;
-	// Fills the phone column; the page padding is Spacing.three on each side.
-	const size = Math.min(COVER_MAX, width - Spacing.three * 2);
+	// Grows with the column, never past the point where "Up next" leaves the screen.
+	const size = Math.min(COVER_MAX, Math.round(width * 0.3));
 
 	return (
-		<View style={[styles.hero, { width: size }]}>
-			<Cover uri={current.track.coverUrl} size={size} />
-			<View style={styles.titleRow}>
+		<View style={styles.block}>
+			<View style={styles.row}>
+				<Cover uri={current.track.coverUrl} size={size} />
 				<View style={styles.text}>
+					<View style={styles.live}>
+						<View style={[styles.dot, { backgroundColor: theme.signal }]} />
+						<ThemedText type="caption" themeColor="textSecondary" style={tabular}>
+							{clock(elapsed)} / {clock(PREVIEW_SEC)}
+						</ThemedText>
+					</View>
 					<ThemedText type="subtitle" numberOfLines={2}>
 						{current.track.title}
 					</ThemedText>
@@ -80,45 +83,26 @@ export function NowPlaying({ current, idleHint, action }: NowPlayingProps) {
 				accessible
 				accessibilityRole="progressbar"
 				accessibilityValue={{ min: 0, max: PREVIEW_SEC, now: Math.round(elapsed) }}
-				style={[styles.track, { backgroundColor: theme.backgroundSelected }]}
+				style={[styles.track, { backgroundColor: theme.separator }]}
 			>
 				<View
 					style={[
 						styles.fill,
-						{ width: `${progress * 100}%`, backgroundColor: theme.accent },
+						{ width: `${progress * 100}%`, backgroundColor: theme.signal },
 					]}
 				/>
-			</View>
-			<View style={styles.times}>
-				<ThemedText type="caption" themeColor="textSecondary" style={tabular}>
-					{clock(elapsed)}
-				</ThemedText>
-				<ThemedText type="caption" themeColor="textSecondary" style={tabular}>
-					{clock(PREVIEW_SEC)}
-				</ThemedText>
 			</View>
 		</View>
 	);
 }
 
 const styles = StyleSheet.create({
-	hero: { alignSelf: 'center', gap: Spacing.two },
-	titleRow: {
-		alignItems: 'center',
-		flexDirection: 'row',
-		gap: Spacing.two,
-		marginTop: Spacing.two,
-	},
+	block: { gap: Spacing.three, paddingTop: Spacing.two },
+	row: { alignItems: 'center', flexDirection: 'row', gap: Spacing.three },
 	text: { flex: 1, gap: 2 },
-	track: { borderRadius: 2, height: 4, marginTop: Spacing.one, overflow: 'hidden' },
-	fill: { height: 4 },
-	times: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -Spacing.one },
-	idle: {
-		alignItems: 'center',
-		borderRadius: Radius.large,
-		flexDirection: 'row',
-		gap: Spacing.three,
-		padding: Spacing.three - 4,
-	},
-	idleText: { flex: 1, gap: 2 },
+	live: { alignItems: 'center', flexDirection: 'row', gap: Spacing.two, marginBottom: 2 },
+	dot: { borderRadius: Radius.pill, height: 7, width: 7 },
+	track: { height: 2 },
+	fill: { height: 2 },
+	idle: { gap: 2, paddingVertical: Spacing.three },
 });

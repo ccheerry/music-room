@@ -3,15 +3,17 @@ import { Pressable, StyleSheet } from 'react-native';
 
 import { Icon, type IconName } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing } from '@/constants/theme';
+import { Rule, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 type ButtonProps = {
 	label: string;
 	onPress: () => void;
 	disabled?: boolean;
-	variant?: 'primary' | 'secondary' | 'plain' | 'danger';
-	// compact: a pill for actions inside a row.
+	// primary: solid ink. secondary: ink outline. plain: underlined ink caps.
+	// signal: your own mark (e.g. a vote you cast). danger: outlined in red, kept apart.
+	variant?: 'primary' | 'secondary' | 'plain' | 'signal' | 'danger';
+	// compact: a small button inside a row.
 	size?: 'regular' | 'compact';
 	icon?: IconName;
 	// A custom mark before the label, e.g. a provider logo; wins over icon.
@@ -29,11 +31,12 @@ export function Button({
 }: ButtonProps) {
 	const theme = useTheme();
 	const compact = size === 'compact';
-	const { bg, fg } = {
-		primary: { bg: theme.accentFill, fg: theme.onAccent },
-		secondary: { bg: theme.backgroundSelected, fg: theme.text },
-		plain: { bg: 'transparent', fg: theme.accent },
-		danger: { bg: theme.backgroundSelected, fg: theme.danger },
+	const { bg, fg, border } = {
+		primary: { bg: theme.accentFill, fg: theme.onAccent, border: theme.accentFill },
+		secondary: { bg: 'transparent', fg: theme.text, border: theme.text },
+		plain: { bg: 'transparent', fg: theme.text, border: 'transparent' },
+		signal: { bg: 'transparent', fg: theme.signal, border: theme.signal },
+		danger: { bg: 'transparent', fg: theme.danger, border: theme.danger },
 	}[variant];
 
 	return (
@@ -41,21 +44,26 @@ export function Button({
 			accessibilityRole="button"
 			accessibilityState={{ disabled }}
 			disabled={disabled}
-			hitSlop={compact ? 7 : undefined}
+			hitSlop={compact ? 6 : undefined}
 			onPress={onPress}
 			style={({ pressed }) => [
 				styles.base,
 				compact ? styles.compact : styles.regular,
-				{ backgroundColor: bg },
+				variant === 'plain' && styles.plain,
+				{ backgroundColor: bg, borderColor: border },
 				pressed && styles.pressed,
 				disabled && styles.disabled,
 			]}
 		>
-			{leading ?? (icon && <Icon name={icon} size={compact ? 15 : 19} color={fg} />)}
+			{leading ?? (icon && <Icon name={icon} size={compact ? 14 : 17} color={fg} />)}
 			<ThemedText
-				type={compact ? 'smallBold' : 'headline'}
+				type="label"
 				numberOfLines={1}
-				style={[styles.label, { color: fg }]}
+				style={[
+					styles.label,
+					{ color: fg },
+					variant === 'plain' && [styles.underline, { textDecorationColor: fg }],
+				]}
 			>
 				{label}
 			</ThemedText>
@@ -66,13 +74,16 @@ export function Button({
 const styles = StyleSheet.create({
 	base: {
 		alignItems: 'center',
+		borderWidth: Rule,
 		flexDirection: 'row',
 		gap: Spacing.two,
 		justifyContent: 'center',
 	},
-	regular: { borderRadius: Radius.medium + 2, minHeight: 50, paddingHorizontal: 16 },
-	compact: { borderRadius: Radius.pill, minHeight: 34, paddingHorizontal: 14 },
+	regular: { minHeight: 50, paddingHorizontal: 20 },
+	compact: { minHeight: 36, paddingHorizontal: 12 },
+	plain: { paddingHorizontal: Spacing.one },
 	label: { flexShrink: 1 },
-	pressed: { opacity: 0.7 },
-	disabled: { opacity: 0.4 },
+	underline: { textDecorationLine: 'underline' },
+	pressed: { opacity: 0.6 },
+	disabled: { opacity: 0.35 },
 });

@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing, tabular } from '@/constants/theme';
+import { Spacing, tabular } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 type PresetRowProps = {
@@ -18,13 +18,13 @@ export function PresetRow({ label, value, choices, format, onChange, error }: Pr
 	const theme = useTheme();
 	return (
 		<View style={styles.field}>
-			<ThemedText type="smallBold" themeColor="textSecondary">
+			<ThemedText type="label" themeColor="textSecondary">
 				{label}
 			</ThemedText>
 			<View
 				accessibilityRole="radiogroup"
 				accessibilityLabel={label}
-				style={[styles.row, { backgroundColor: theme.backgroundElement }]}
+				style={[styles.row, { borderColor: theme.separator }]}
 			>
 				{choices.map((choice) => {
 					const selected = choice === value;
@@ -41,7 +41,7 @@ export function PresetRow({ label, value, choices, format, onChange, error }: Pr
 							]}
 						>
 							<ThemedText
-								type="smallBold"
+								type="label"
 								numberOfLines={1}
 								adjustsFontSizeToFit
 								style={[tabular, { color: selected ? theme.onAccent : theme.text }]}
@@ -64,14 +64,13 @@ export function PresetRow({ label, value, choices, format, onChange, error }: Pr
 const styles = StyleSheet.create({
 	field: { gap: Spacing.two - 2 },
 	row: {
-		borderRadius: Radius.medium,
+		borderWidth: 1,
 		flexDirection: 'row',
 		gap: Spacing.half,
 		padding: Spacing.half,
 	},
 	segment: {
 		alignItems: 'center',
-		borderRadius: Radius.medium - Spacing.half,
 		flex: 1,
 		justifyContent: 'center',
 		minHeight: 48,

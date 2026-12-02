@@ -8,12 +8,13 @@ import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { errorMessage } from '@/api/errors';
 import { eventKeys, getEvent, getEventState, skipTrack, unvote, vote } from '@/api/events';
 import { Button } from '@/components/button';
+import { CatalogHeader, catalogCode, Pulse } from '@/components/catalog';
 import { IconButton } from '@/components/icon-button';
 import { QueryStatus } from '@/components/query-status';
 import { Screen } from '@/components/screen';
 import { Section } from '@/components/section';
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
+import { Rule, Spacing } from '@/constants/theme';
 import { ActionError } from '@/features/events/action-error';
 import { EventQueue } from '@/features/events/event-queue';
 import { LICENSE_LABELS } from '@/features/events/labels';
@@ -113,21 +114,26 @@ export function EventView({ id, embedded }: { id: string; embedded?: boolean }) 
 		/>
 	) : undefined;
 
+	const code = catalogCode('EV', id);
+	const queue = state.data?.queue ?? [];
 	return (
 		<View style={styles.page}>
-			<Screen
-				title={embedded ? e.name : undefined}
-				action={embedded ? editButton : undefined}
-			>
+			<Screen>
 				{!embedded && (
-					<Stack.Screen options={{ title: e.name, headerRight: () => editButton }} />
+					<Stack.Screen options={{ title: '', headerRight: () => editButton }} />
 				)}
 				<ConnectionBanner syncedAt={state.dataUpdatedAt || undefined} />
-				<ThemedText type="small" themeColor="textSecondary">
-					{e.isOwner ? 'Your event' : `By ${e.owner.displayName}`} ·{' '}
-					{e.genre ? `${e.genre} · ` : ''}
-					{LICENSE_LABELS[e.voteLicense]}
-				</ThemedText>
+				<View>
+					<CatalogHeader
+						code={code}
+						name={e.name}
+						meta={`${e.isOwner ? 'Your event' : `By ${e.owner.displayName}`} · ${
+							e.genre ? `${e.genre} · ` : ''
+						}${LICENSE_LABELS[e.voteLicense]}`}
+						action={embedded ? editButton : undefined}
+					/>
+					<Pulse values={queue.map((q) => q.votes)} highlight={0} />
+				</View>
 				<Section title="Now playing">
 					<NowPlayingBlock
 						id={id}
@@ -136,12 +142,16 @@ export function EventView({ id, embedded }: { id: string; embedded?: boolean }) 
 						canSkip={e.canSkip}
 					/>
 					{e.isOwner && (
-						<ThemedText type="small" themeColor="textSecondary" style={styles.center}>
+						<ThemedText type="small" themeColor="textSecondary">
 							This phone plays the music. Keep this event open.
 						</ThemedText>
 					)}
 				</Section>
-				{note && <ThemedText themeColor="textSecondary">{note}</ThemedText>}
+				{note && (
+					<ThemedText type="small" themeColor="textSecondary">
+						{note}
+					</ThemedText>
+				)}
 				<Section title="Up next">
 					{state.data && (
 						<EventQueue
@@ -203,7 +213,7 @@ function NowPlayingBlock({ id, current, idleHint: hint, canSkip }: NowPlayingBlo
 					)
 				}
 			/>
-			<ActionError message={error} style={styles.center} />
+			<ActionError message={error} />
 		</>
 	);
 }
@@ -252,8 +262,8 @@ const styles = StyleSheet.create({
 	page: { flex: 1 },
 	center: { textAlign: 'center' },
 	bar: {
-		borderTopWidth: StyleSheet.hairlineWidth,
-		paddingHorizontal: Spacing.three,
+		borderTopWidth: Rule,
+		paddingHorizontal: Spacing.four - 4,
 		paddingTop: Spacing.two,
 	},
 	// Same readable column as the page above it.

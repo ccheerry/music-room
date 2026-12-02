@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { useTheme } from '@/hooks/use-theme';
 
-// Initials on a disc: there are no profile pictures. Only your own avatar wears the accent.
+// Initials on a square plate: there are no profile pictures. Only your own wears the signal.
 export function Avatar({ name, size = 36, self }: { name: string; size?: number; self?: boolean }) {
 	const theme = useTheme();
 	const initials = name
@@ -19,14 +19,13 @@ export function Avatar({ name, size = 36, self }: { name: string; size?: number;
 				{
 					width: size,
 					height: size,
-					borderRadius: size / 2,
-					backgroundColor: self ? theme.accentSoft : theme.backgroundSelected,
+					backgroundColor: theme.backgroundSelected,
 				},
 			]}
 		>
 			<ThemedText
 				type={size >= 56 ? 'subtitle' : 'smallBold'}
-				themeColor={self ? 'accent' : 'textSecondary'}
+				themeColor={self ? 'signal' : 'textSecondary'}
 				allowFontScaling={false}
 			>
 				{initials || '?'}

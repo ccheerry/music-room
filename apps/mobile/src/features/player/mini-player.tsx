@@ -2,12 +2,12 @@ import { StyleSheet, View } from 'react-native';
 
 import { IconButton } from '@/components/icon-button';
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing } from '@/constants/theme';
+import { Rule, Spacing } from '@/constants/theme';
 import { Cover } from '@/features/catalog/track-row';
 import { usePlayer } from '@/features/player/player';
 import { useTheme } from '@/hooks/use-theme';
 
-// Now-playing bar floating above the tabs; hidden while nothing is loaded.
+// Now-playing strip ruled above the tabs; hidden while nothing is loaded.
 export function MiniPlayer() {
 	const theme = useTheme();
 	const { track, playing, positionMs, durationMs, play, pause, stop } = usePlayer();
@@ -16,12 +16,7 @@ export function MiniPlayer() {
 
 	return (
 		<View style={[styles.wrap, { backgroundColor: theme.background }]}>
-			<View
-				style={[
-					styles.bar,
-					{ backgroundColor: theme.backgroundElement, borderColor: theme.separator },
-				]}
-			>
+			<View style={[styles.bar, { borderColor: theme.separator }]}>
 				<View style={styles.row}>
 					<Cover uri={track.coverUrl} size={40} />
 					<View style={styles.text}>
@@ -46,36 +41,27 @@ export function MiniPlayer() {
 						color={theme.textSecondary}
 					/>
 				</View>
-				<View style={[styles.track, { backgroundColor: theme.backgroundSelected }]}>
-					<View
-						style={[
-							styles.fill,
-							{ width: `${progress * 100}%`, backgroundColor: theme.accent },
-						]}
-					/>
-				</View>
+			</View>
+			<View style={[styles.track, { backgroundColor: theme.separator }]}>
+				<View
+					style={[
+						styles.fill,
+						{ width: `${progress * 100}%`, backgroundColor: theme.signal },
+					]}
+				/>
 			</View>
 		</View>
 	);
 }
 
 const styles = StyleSheet.create({
-	wrap: { paddingHorizontal: Spacing.two, paddingTop: Spacing.two },
-	bar: {
-		borderRadius: Radius.large,
-		borderWidth: StyleSheet.hairlineWidth,
-		elevation: 6,
-		overflow: 'hidden',
-		shadowColor: '#000',
-		shadowOffset: { width: 0, height: 4 },
-		shadowOpacity: 0.18,
-		shadowRadius: 12,
-	},
+	wrap: {},
+	bar: { borderTopWidth: Rule },
 	row: {
 		alignItems: 'center',
 		flexDirection: 'row',
-		gap: Spacing.two,
-		paddingLeft: Spacing.two,
+		gap: Spacing.three - 4,
+		paddingLeft: Spacing.three,
 		paddingRight: Spacing.one,
 		paddingVertical: Spacing.two,
 	},

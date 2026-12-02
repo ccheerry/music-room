@@ -5,7 +5,7 @@ import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useNearby } from '@/features/beacons/nearby';
 import { LICENSE_LABELS } from '@/features/events/labels';
 import { useTheme } from '@/hooks/use-theme';
@@ -23,12 +23,9 @@ export function NearbyBanner() {
 		event.canVote ? LICENSE_LABELS[event.voteLicense] : 'You can follow it but not vote',
 	].filter(Boolean);
 	return (
-		<View
-			accessibilityLiveRegion="polite"
-			style={[styles.card, { backgroundColor: theme.accentSoft }]}
-		>
+		<View accessibilityLiveRegion="polite" style={[styles.card, { borderColor: theme.signal }]}>
 			<View style={styles.head}>
-				<Icon name="beacon" size={20} color={theme.accent} />
+				<Icon name="beacon" size={20} color={theme.signal} />
 				<ThemedText type="smallBold" style={styles.flex}>
 					Event nearby: {event.name}
 				</ThemedText>
@@ -49,7 +46,7 @@ export function NearbyBanner() {
 }
 
 const styles = StyleSheet.create({
-	card: { borderRadius: Radius.large, gap: Spacing.two, padding: Spacing.three },
+	card: { borderWidth: 1, gap: Spacing.two, padding: Spacing.three },
 	head: { alignItems: 'center', flexDirection: 'row', gap: Spacing.two },
 	flex: { flex: 1 },
 });

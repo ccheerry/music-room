@@ -2,57 +2,53 @@ import { Children, Fragment, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing } from '@/constants/theme';
+import { Rule, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 type SectionProps = {
 	title?: string;
 	// Shown at the right of the title, e.g. a "New" button.
 	action?: ReactNode;
-	// grouped: rows in one rounded surface with hairlines between them (settings-shaped lists).
-	// Without it the rows sit on the page, like a track list.
+	// grouped: settings-shaped rows ruled top and bottom. Either way rows are split by hairlines.
 	grouped?: boolean;
 	footer?: string;
 	children: ReactNode;
 };
 
+// A titled run of rows: tracked caps over an ink rule, hairlines between the rows.
 export function Section({ title, action, grouped, footer, children }: SectionProps) {
 	const theme = useTheme();
 	const items = Children.toArray(children);
+	const head = title || action;
 	return (
 		<View style={styles.section}>
-			{title || action ? (
-				<View style={styles.header}>
-					{title ? (
-						<ThemedText type="subtitle" accessibilityRole="header" style={styles.title}>
-							{title}
-						</ThemedText>
-					) : (
-						<View style={styles.title} />
-					)}
+			{head ? (
+				<View style={[styles.header, { borderBottomColor: theme.text }]}>
+					<ThemedText type="label" accessibilityRole="header" style={styles.title}>
+						{title ?? ''}
+					</ThemedText>
 					{action}
 				</View>
 			) : null}
-			{grouped ? (
-				items.length > 0 && (
-					<View style={[styles.group, { backgroundColor: theme.backgroundElement }]}>
-						{items.map((item, i) => (
-							<Fragment key={i}>
-								{i > 0 && (
-									<View
-										style={[
-											styles.hairline,
-											{ backgroundColor: theme.separator },
-										]}
-									/>
-								)}
-								{item}
-							</Fragment>
-						))}
-					</View>
-				)
-			) : (
-				<View>{items}</View>
+			{items.length > 0 && (
+				<View
+					style={
+						grouped && !head
+							? [styles.group, { borderColor: theme.separator }]
+							: undefined
+					}
+				>
+					{items.map((item, i) => (
+						<Fragment key={i}>
+							{i > 0 && (
+								<View
+									style={[styles.hairline, { backgroundColor: theme.separator }]}
+								/>
+							)}
+							{item}
+						</Fragment>
+					))}
+				</View>
 			)}
 			{footer ? (
 				<ThemedText type="small" themeColor="textSecondary" style={styles.footer}>
@@ -64,15 +60,17 @@ export function Section({ title, action, grouped, footer, children }: SectionPro
 }
 
 const styles = StyleSheet.create({
-	section: { gap: Spacing.two },
+	section: { gap: Spacing.one },
 	header: {
 		alignItems: 'center',
+		borderBottomWidth: Rule,
 		flexDirection: 'row',
 		gap: Spacing.two,
-		marginTop: Spacing.two,
+		minHeight: 36,
+		paddingBottom: Spacing.one,
 	},
 	title: { flex: 1 },
-	group: { borderRadius: Radius.large, overflow: 'hidden', paddingHorizontal: Spacing.three },
-	hairline: { height: StyleSheet.hairlineWidth },
-	footer: { paddingHorizontal: Spacing.one },
+	group: { borderBottomWidth: Rule, borderTopWidth: Rule },
+	hairline: { height: Rule },
+	footer: { paddingTop: Spacing.one },
 });

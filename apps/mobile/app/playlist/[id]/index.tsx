@@ -8,11 +8,11 @@ import { STATE_GC_MS } from '@/api/query-client';
 import { StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
+import { CatalogHeader, catalogCode } from '@/components/catalog';
 import { ListRow } from '@/components/list-row';
 import { QueryStatus } from '@/components/query-status';
 import { Screen } from '@/components/screen';
 import { Section } from '@/components/section';
-import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import {
 	downloadsAvailable,
@@ -95,28 +95,31 @@ export function PlaylistView({ id, embedded }: { id: string; embedded?: boolean 
 		);
 	}
 
+	const code = catalogCode('PL', id);
 	return (
 		<View style={styles.page}>
-			<Screen reorderable title={embedded ? p.name : undefined}>
-				{!embedded && <Stack.Screen options={{ title: p.name }} />}
+			<Screen reorderable>
+				{!embedded && <Stack.Screen options={{ title: '' }} />}
 				<ConnectionBanner syncedAt={entries.dataUpdatedAt || undefined} />
-				{p && (
-					<ThemedText type="small" themeColor="textSecondary">
-						{p.isOwner ? 'Your playlist' : `By ${p.owner.displayName}`} ·{' '}
-						{EDIT_LABELS[p.editLicense]}
-						{present > 1 ? ` · ${present} people here now` : ''}
-					</ThemedText>
-				)}
+				<View>
+					<CatalogHeader
+						code={code}
+						name={p.name}
+						meta={`${p.isOwner ? 'Your playlist' : `By ${p.owner.displayName}`} · ${
+							EDIT_LABELS[p.editLicense]
+						}${present > 1 ? ` · ${present} people here now` : ''}`}
+					/>
+				</View>
 				<View style={styles.actions}>
 					{list.length > 0 && (
 						<View style={styles.action}>
-							<Button label="Play in order" icon="play" onPress={() => onPlay(0)} />
+							<Button label="Play" icon="play" onPress={() => onPlay(0)} />
 						</View>
 					)}
 					{p?.canEdit && (
 						<View style={styles.action}>
 							<Button
-								label="Add a track"
+								label="Add track"
 								icon="add"
 								variant="secondary"
 								onPress={() =>

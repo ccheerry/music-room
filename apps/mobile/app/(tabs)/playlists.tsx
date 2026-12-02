@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { listPlaylists, playlistKeys } from '@/api/playlists';
 import { Chips } from '@/components/chips';
 import { IconButton } from '@/components/icon-button';
+import { catalogCode } from '@/components/catalog';
 import { ListRow } from '@/components/list-row';
 import { QueryStatus } from '@/components/query-status';
 import { Screen } from '@/components/screen';
@@ -90,7 +91,7 @@ export default function PlaylistsScreen() {
 							/>
 						}
 						title={p.name}
-						subtitle={`${p.isOwner ? 'You' : p.owner.displayName} · ${p.visibility === 'PRIVATE' ? 'private' : 'public'}${p.member ? ' · member' : ''}`}
+						subtitle={`${catalogCode('PL', p.id)} · ${p.isOwner ? 'You' : p.owner.displayName} · ${p.visibility === 'PRIVATE' ? 'private' : 'public'}${p.member ? ' · member' : ''}`}
 						onPress={() =>
 							split
 								? setSelected(p.id)

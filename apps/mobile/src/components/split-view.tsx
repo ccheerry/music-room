@@ -39,6 +39,6 @@ export function SplitView({
 const styles = StyleSheet.create({
 	row: { flex: 1, flexDirection: 'row' },
 	list: { width: LIST_WIDTH },
-	detail: { flex: 1, borderLeftWidth: StyleSheet.hairlineWidth },
+	detail: { flex: 1, borderLeftWidth: 1 },
 	placeholder: { padding: Spacing.five, textAlign: 'center' },
 });

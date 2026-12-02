@@ -1,12 +1,12 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing } from '@/constants/theme';
+import { Rule, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-// 40 visible + 4 slop on each side reaches 48 (Android) and 44 (iOS); slops meet in the gap.
-const CHIP_HEIGHT = 40;
-const CHIP_SLOP = 4;
+// 36 visible + 6 slop on each side reaches 48 (Android) and 44 (iOS); slops meet in the gap.
+const CHIP_HEIGHT = 36;
+const CHIP_SLOP = 6;
 
 type ChipsProps = {
 	values: string[];
@@ -33,13 +33,16 @@ export function Chips({ values, onPress, selected, hint }: ChipsProps) {
 						onPress={() => onPress?.(value)}
 						style={({ pressed }) => [
 							styles.chip,
-							{ backgroundColor: on ? theme.accentFill : theme.backgroundSelected },
+							{
+								backgroundColor: on ? theme.accentFill : 'transparent',
+								borderColor: on ? theme.accentFill : theme.separator,
+							},
 							pressed && styles.pressed,
 						]}
 					>
 						<ThemedText
-							type="smallBold"
-							style={{ color: on ? theme.onAccent : theme.text }}
+							type="label"
+							style={{ color: on ? theme.onAccent : theme.textSecondary }}
 						>
 							{value}
 						</ThemedText>
@@ -53,7 +56,7 @@ export function Chips({ values, onPress, selected, hint }: ChipsProps) {
 const styles = StyleSheet.create({
 	wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
 	chip: {
-		borderRadius: Radius.pill,
+		borderWidth: Rule,
 		justifyContent: 'center',
 		minHeight: CHIP_HEIGHT,
 		paddingHorizontal: 14,

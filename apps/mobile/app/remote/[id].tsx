@@ -12,7 +12,7 @@ import {
 import { IconButton } from '@/components/icon-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing, tabular } from '@/constants/theme';
+import { Rule, Spacing, tabular } from '@/constants/theme';
 import { Cover } from '@/features/catalog/track-row';
 import { useTheme } from '@/hooks/use-theme';
 import { VOLUME_STEP } from '@/features/devices/command-handler';
@@ -129,7 +129,7 @@ export default function RemoteScreen() {
 					onPress={() => send('next')}
 				/>
 			</View>
-			<View style={[styles.volume, { backgroundColor: theme.backgroundElement }]}>
+			<View style={[styles.volume, { borderColor: theme.separator }]}>
 				<IconButton
 					icon="volumeDown"
 					label="Lower volume"
@@ -143,12 +143,12 @@ export default function RemoteScreen() {
 					accessibilityValue={{ min: 0, max: 100, now: Math.round(volume * 100) }}
 					accessibilityActions={VOLUME_ACTIONS}
 					onAccessibilityAction={onVolumeAction}
-					style={[styles.level, { backgroundColor: theme.backgroundSelected }]}
+					style={[styles.level, { backgroundColor: theme.separator }]}
 				>
 					<View
 						style={[
 							styles.fill,
-							{ width: `${volume * 100}%`, backgroundColor: theme.accent },
+							{ width: `${volume * 100}%`, backgroundColor: theme.text },
 						]}
 					/>
 				</View>
@@ -188,13 +188,13 @@ const styles = StyleSheet.create({
 	},
 	volume: {
 		alignItems: 'center',
-		borderRadius: Radius.large,
+		borderBottomWidth: Rule,
+		borderTopWidth: Rule,
 		flexDirection: 'row',
 		gap: Spacing.two,
-		paddingHorizontal: Spacing.two,
-		paddingVertical: Spacing.one,
+		paddingVertical: Spacing.two,
 	},
-	level: { borderRadius: 2, flex: 1, height: 4, overflow: 'hidden' },
-	fill: { height: 4 },
+	level: { flex: 1, height: 2 },
+	fill: { height: 2 },
 	percent: { minWidth: 40, textAlign: 'right' },
 });

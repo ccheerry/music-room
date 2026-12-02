@@ -3,7 +3,7 @@ import { StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
 import { type Control, type FieldValues, type Path, useController } from 'react-hook-form';
 
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing, Typography } from '@/constants/theme';
+import { Rule, Spacing, Typography } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 // Themed text input, labelled for screen readers by its accessibilityLabel.
@@ -15,8 +15,8 @@ export function Input({ style, onFocus, onBlur, ...props }: TextInputProps) {
 			autoCapitalize="none"
 			autoCorrect={false}
 			placeholderTextColor={theme.textSecondary}
-			selectionColor={theme.accent}
-			cursorColor={theme.accent}
+			selectionColor={theme.signal}
+			cursorColor={theme.signal}
 			onFocus={(e) => {
 				setFocused(true);
 				onFocus?.(e);
@@ -29,8 +29,8 @@ export function Input({ style, onFocus, onBlur, ...props }: TextInputProps) {
 				styles.input,
 				{
 					color: theme.text,
-					backgroundColor: theme.backgroundSelected,
-					borderColor: focused ? theme.accent : 'transparent',
+					backgroundColor: theme.backgroundElement,
+					borderColor: focused ? theme.text : theme.separator,
 				},
 				style,
 			]}
@@ -58,7 +58,7 @@ export function TextField<T extends FieldValues>({
 	const error = fieldState.error?.message;
 	return (
 		<View style={styles.field}>
-			<ThemedText type="smallBold" themeColor="textSecondary">
+			<ThemedText type="label" themeColor="textSecondary">
 				{label}
 			</ThemedText>
 			<Input
@@ -87,8 +87,7 @@ const styles = StyleSheet.create({
 	field: { gap: Spacing.two - 2 },
 	input: {
 		...Typography.default,
-		borderRadius: Radius.medium,
-		borderWidth: 2,
+		borderWidth: Rule,
 		minHeight: 50,
 		paddingHorizontal: Spacing.three - 2,
 		paddingVertical: Spacing.two + 4,

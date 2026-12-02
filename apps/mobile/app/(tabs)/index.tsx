@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { eventKeys, listEvents } from '@/api/events';
 import { Chips } from '@/components/chips';
 import { IconButton } from '@/components/icon-button';
+import { catalogCode } from '@/components/catalog';
 import { ListRow } from '@/components/list-row';
 import { QueryStatus } from '@/components/query-status';
 import { Screen } from '@/components/screen';
@@ -92,7 +93,7 @@ export default function EventsScreen() {
 							/>
 						}
 						title={e.name}
-						subtitle={`${e.isOwner ? 'You' : e.owner.displayName} · ${e.visibility === 'PRIVATE' ? 'private' : 'public'}${e.invited ? ' · invited' : ''}`}
+						subtitle={`${catalogCode('EV', e.id)} · ${e.isOwner ? 'You' : e.owner.displayName} · ${e.visibility === 'PRIVATE' ? 'private' : 'public'}${e.invited ? ' · invited' : ''}`}
 						onPress={() =>
 							split
 								? setSelected(e.id)

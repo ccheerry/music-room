@@ -127,7 +127,7 @@ The app follows one design language on Android and iOS: platform system type on 
 The app has five tabs:
 
 - **Events** (Music Track Vote): discover, invited and own events, each led by the cover of the track playing (or of the next one); create one, suggest tracks, vote, follow the ranked queue live. A location event is placed by tapping a map (or from the phone's position) with its radius drawn around it. The owner's phone plays the current track; the server advances to the most voted track when a preview ends.
-- **Playlists** (Music Playlist Editor): own, shared and public playlists, each led by the cover of its first track; tracks are numbered with their duration; add tracks, drag them to reorder (handle on the right) and swipe left to remove, while others do the same; screen readers get "move up", "move down" and "remove" actions; "Play in order" plays the playlist on this phone.
+- **Playlists** (Music Playlist Editor): own, shared and public playlists, each led by the cover of its first track; tracks are numbered with their duration; add tracks, drag them to reorder (handle on the right) and swipe left to remove, while others do the same; screen readers get "move up", "move down" and "remove" actions; "Play" plays the playlist in order on this phone.
 - **Search**: Deezer search; tapping a result plays its 30 second preview in the mini player, which floats above the tabs.
 - **Control** (Music Control Delegation): devices this user may control, with a remote (play, pause, next, previous, volume) for each.
 - **Profile**: the three profile tiers and music preferences, plus friends, devices and their grants, linked accounts, password and log out.

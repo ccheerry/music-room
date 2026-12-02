@@ -65,10 +65,13 @@ export default function TabsLayout() {
 					tabBarVariant: rail ? 'material' : 'uikit',
 					tabBarLabelPosition: 'below-icon',
 					tabBarActiveTintColor: theme.accent,
+					tabBarActiveBackgroundColor: 'transparent',
 					tabBarInactiveTintColor: theme.textSecondary,
 					tabBarLabel: tabLabel,
 					tabBarStyle: {
 						backgroundColor: theme.background,
+						borderTopWidth: rail ? 0 : 1,
+						borderRightWidth: rail ? 1 : 0,
 						borderTopColor: theme.separator,
 						borderRightColor: theme.separator,
 					},
@@ -106,5 +109,11 @@ export default function TabsLayout() {
 
 const styles = StyleSheet.create({
 	fill: { flex: 1 },
-	label: { fontSize: 11, fontWeight: '600', textAlign: 'center' },
+	label: {
+		fontSize: 10,
+		fontWeight: '600',
+		letterSpacing: 1,
+		textAlign: 'center',
+		textTransform: 'uppercase',
+	},
 });

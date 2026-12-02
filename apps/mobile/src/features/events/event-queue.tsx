@@ -11,8 +11,8 @@ import { TrackRow } from '@/features/catalog/track-row';
 import { ActionError } from '@/features/events/action-error';
 import { useTheme } from '@/hooks/use-theme';
 
-// Rank column + gap + cover + gap of a TrackRow: errors line up under the title.
-const ERROR_INDENT = 28 + 12 + 48 + 12;
+// Rank column + gap of a bare TrackRow: errors line up under the title.
+const ERROR_INDENT = 32 + 12;
 
 type EventQueueProps = {
 	queue: QueueEntry[];
@@ -85,21 +85,22 @@ const QueueRow = memo(function QueueRow({ entry, rank, voted, canVote, onVote }:
 	return (
 		<Animated.View layout={LinearTransition}>
 			<TrackRow
+				bare
 				track={entry.track}
 				leading={
 					<ThemedText
-						type={leader ? 'subtitle' : 'headline'}
+						type="label"
 						themeColor={leader ? undefined : 'textSecondary'}
 						accessibilityLabel={leader ? 'Number 1, plays next' : `Number ${rank}`}
 						style={[styles.rank, tabular]}
 					>
-						{rank}
+						{String(rank).padStart(2, '0')}
 					</ThemedText>
 				}
 			>
 				<ThemedText
 					type={leader ? 'headline' : 'default'}
-					themeColor={leader ? undefined : 'textSecondary'}
+					themeColor={voted ? 'signal' : leader ? undefined : 'textSecondary'}
 					accessibilityLabel={`${entry.votes} vote${entry.votes === 1 ? '' : 's'}`}
 					style={[styles.votes, tabular]}
 				>
@@ -113,12 +114,12 @@ const QueueRow = memo(function QueueRow({ entry, rank, voted, canVote, onVote }:
 							busy ? (
 								<ActivityIndicator
 									size="small"
-									color={voted ? theme.onAccent : theme.text}
+									color={voted ? theme.signal : theme.text}
 								/>
 							) : undefined
 						}
 						size="compact"
-						variant={voted ? 'primary' : 'secondary'}
+						variant={voted ? 'signal' : 'secondary'}
 						disabled={busy}
 						onPress={() => void press()}
 					/>
@@ -130,7 +131,7 @@ const QueueRow = memo(function QueueRow({ entry, rank, voted, canVote, onVote }:
 }, sameRow);
 
 const styles = StyleSheet.create({
-	rank: { minWidth: 28, textAlign: 'center' },
+	rank: { minWidth: 32 },
 	votes: { minWidth: 28, textAlign: 'right' },
 	empty: { paddingVertical: Spacing.four, textAlign: 'center' },
 	error: { marginLeft: ERROR_INDENT, paddingBottom: Spacing.one },

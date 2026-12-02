@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing } from '@/constants/theme';
+import { Rule, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 type OptionsProps<T extends string> = {
@@ -18,10 +18,10 @@ export function Options<T extends string>({ label, value, options, onChange }: O
 	const theme = useTheme();
 	return (
 		<View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.group}>
-			<ThemedText type="smallBold" themeColor="textSecondary">
+			<ThemedText type="label" themeColor="textSecondary">
 				{label}
 			</ThemedText>
-			<View style={[styles.list, { backgroundColor: theme.backgroundElement }]}>
+			<View style={[styles.list, { borderColor: theme.separator }]}>
 				{(Object.keys(options) as T[]).map((key, i) => {
 					const selected = key === value;
 					return (
@@ -55,7 +55,7 @@ export function Options<T extends string>({ label, value, options, onChange }: O
 
 const styles = StyleSheet.create({
 	group: { gap: Spacing.two - 2 },
-	list: { borderRadius: Radius.large, overflow: 'hidden', paddingHorizontal: Spacing.three },
+	list: { borderBottomWidth: Rule, borderTopWidth: Rule },
 	option: {
 		alignItems: 'center',
 		flexDirection: 'row',
@@ -64,6 +64,6 @@ const styles = StyleSheet.create({
 		paddingVertical: Spacing.two,
 	},
 	label: { flex: 1 },
-	hairline: { height: StyleSheet.hairlineWidth },
+	hairline: { height: Rule },
 	pressed: { opacity: 0.6 },
 });

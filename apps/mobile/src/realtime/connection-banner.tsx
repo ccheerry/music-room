@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing } from '@/constants/theme';
+import { Rule, Spacing } from '@/constants/theme';
 import { useOutbox } from '@/features/offline/outbox';
 import { useSocketStatus } from '@/realtime/socket';
 import { useTheme } from '@/hooks/use-theme';
@@ -37,7 +37,7 @@ export function ConnectionBanner({ syncedAt }: { syncedAt?: number }) {
 				accessibilityHint="Hides this notice"
 				accessibilityLiveRegion="polite"
 				onPress={dismiss}
-				style={[styles.banner, { backgroundColor: theme.backgroundSelected }]}
+				style={[styles.banner, { borderColor: theme.warning }]}
 			>
 				<Icon name="sync" size={18} color={theme.warning} />
 				<ThemedText type="small" style={styles.text}>
@@ -55,7 +55,7 @@ export function ConnectionBanner({ syncedAt }: { syncedAt?: number }) {
 	return (
 		<View
 			accessibilityLiveRegion="polite"
-			style={[styles.banner, { backgroundColor: theme.backgroundSelected }]}
+			style={[styles.banner, { borderColor: theme.warning }]}
 		>
 			<Icon name="offline" size={18} color={theme.warning} />
 			<ThemedText type="small" style={styles.text}>
@@ -68,10 +68,10 @@ export function ConnectionBanner({ syncedAt }: { syncedAt?: number }) {
 const styles = StyleSheet.create({
 	banner: {
 		alignItems: 'center',
-		borderRadius: Radius.medium,
+		borderBottomWidth: Rule,
+		borderTopWidth: Rule,
 		flexDirection: 'row',
 		gap: Spacing.two,
-		paddingHorizontal: Spacing.three - 4,
 		paddingVertical: Spacing.two + 2,
 	},
 	text: { flex: 1 },

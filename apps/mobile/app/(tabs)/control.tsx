@@ -38,7 +38,7 @@ function DeviceTile({ online }: { online: boolean }) {
 				style={[
 					styles.dot,
 					{ borderColor: theme.background },
-					{ backgroundColor: online ? theme.success : theme.textTertiary },
+					{ backgroundColor: online ? theme.signal : theme.textTertiary },
 				]}
 			/>
 		</View>

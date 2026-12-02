@@ -1,7 +1,6 @@
 import { Pressable, StyleSheet } from 'react-native';
 
 import { Icon, type IconName } from '@/components/icon';
-import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 type IconButtonProps = {
@@ -10,7 +9,7 @@ type IconButtonProps = {
 	label: string;
 	onPress: () => void;
 	disabled?: boolean;
-	// filled: the round accent button of a transport control.
+	// filled: the solid ink plate of a transport control.
 	filled?: boolean;
 	size?: number;
 	color?: string;
@@ -49,7 +48,7 @@ export function IconButton({
 }
 
 const styles = StyleSheet.create({
-	base: { alignItems: 'center', borderRadius: Radius.pill, justifyContent: 'center' },
+	base: { alignItems: 'center', justifyContent: 'center' },
 	pressed: { opacity: 0.6 },
 	disabled: { opacity: 0.35 },
 });

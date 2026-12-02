@@ -1,21 +1,17 @@
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
-import { Icon, type IconName } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
+import { Rule, Spacing } from '@/constants/theme';
 import { SocialSignIn } from '@/features/social/social-sign-in';
 import { useTheme } from '@/hooks/use-theme';
 
-import MARK from '../assets/images/mark.png';
-
-const FEATURES: { icon: IconName; title: string; text: string }[] = [
-	{ icon: 'vote', title: 'Vote the next track', text: 'The most voted song plays next.' },
-	{ icon: 'playlists', title: 'Edit playlists together', text: 'Changes appear for everyone.' },
-	{ icon: 'control', title: 'Share control', text: 'Let friends run the music.' },
+const FEATURES: { key: string; title: string; text: string }[] = [
+	{ key: 'Vote', title: 'Vote the next track', text: 'The most voted song plays next.' },
+	{ key: 'Edit', title: 'Edit playlists together', text: 'Changes appear for everyone.' },
+	{ key: 'Lend', title: 'Share control', text: 'Let friends run the music.' },
 ];
 
 export default function WelcomeScreen() {
@@ -27,21 +23,31 @@ export default function WelcomeScreen() {
 			contentInsetAdjustmentBehavior="never"
 			contentContainerStyle={[
 				styles.page,
-				{ paddingTop: insets.top + 72, paddingBottom: insets.bottom + Spacing.four },
+				{ paddingTop: insets.top + 96, paddingBottom: insets.bottom + Spacing.four },
 			]}
 		>
 			<View style={styles.brand}>
-				<Image source={MARK} style={styles.mark} accessible={false} />
-				<ThemedText type="largeTitle" accessibilityRole="header">
+				<ThemedText type="display" accessibilityRole="header">
 					Music Room
 				</ThemedText>
+				<ThemedText themeColor="textSecondary">
+					The people in the room decide what plays next.
+				</ThemedText>
 			</View>
-			<View style={styles.features}>
-				{FEATURES.map((f) => (
-					<View key={f.title} style={styles.feature}>
-						<Icon name={f.icon} size={26} color={theme.textSecondary} />
+			<View style={[styles.features, { borderColor: theme.text }]}>
+				{FEATURES.map((f, i) => (
+					<View
+						key={f.title}
+						style={[
+							styles.feature,
+							i > 0 && { borderTopColor: theme.separator, borderTopWidth: Rule },
+						]}
+					>
+						<ThemedText type="label" themeColor="textSecondary" style={styles.key}>
+							{f.key}
+						</ThemedText>
 						<View style={styles.featureText}>
-							<ThemedText type="headline">{f.title}</ThemedText>
+							<ThemedText type="defaultBold">{f.title}</ThemedText>
 							<ThemedText themeColor="textSecondary">{f.text}</ThemedText>
 						</View>
 					</View>
@@ -70,10 +76,15 @@ const styles = StyleSheet.create({
 		paddingHorizontal: Spacing.four,
 		width: '100%',
 	},
-	brand: { gap: Spacing.three },
-	mark: { borderRadius: 16, height: 72, width: 72 },
-	features: { gap: Spacing.four },
-	feature: { alignItems: 'center', flexDirection: 'row', gap: Spacing.three },
+	brand: { gap: Spacing.two },
+	features: { borderTopWidth: Rule },
+	feature: {
+		alignItems: 'baseline',
+		flexDirection: 'row',
+		gap: Spacing.three,
+		paddingVertical: Spacing.three,
+	},
 	featureText: { flex: 1, gap: 2 },
+	key: { width: 56 },
 	actions: { gap: Spacing.two + 4 },
 });

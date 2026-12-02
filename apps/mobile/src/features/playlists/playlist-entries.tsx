@@ -66,7 +66,7 @@ const Row = memo(function Row({
 	const theme = useTheme();
 	const drag = useReorderableDrag();
 	const lifted = useIsActive();
-	// At rest the row is opaque so the swipe action stays hidden; lifted, the rounded cell
+	// At rest the row is opaque so the swipe action stays hidden; lifted, the lifted cell
 	// carries a tonal step and a rim (a shadow cannot show on the dark ground).
 	const ground = { backgroundColor: lifted ? 'transparent' : theme.background };
 	const cell = {
@@ -102,11 +102,11 @@ const Row = memo(function Row({
 				onPress={() => onPlay(index)}
 				leading={
 					<ThemedText
-						type="headline"
+						type="label"
 						themeColor="textSecondary"
 						style={[styles.index, tabular]}
 					>
-						{index + 1}
+						{String(index + 1).padStart(2, '0')}
 					</ThemedText>
 				}
 			>
@@ -228,7 +228,7 @@ const styles = StyleSheet.create({
 	cell: {
 		borderRadius: Radius.medium,
 		// Always present (transparent at rest) so lifting never shifts the layout.
-		borderWidth: StyleSheet.hairlineWidth,
+		borderWidth: 1,
 		paddingHorizontal: Radius.medium,
 	},
 	// The list bleeds past the column (cells clip their own overflow), so a lifted row gets
