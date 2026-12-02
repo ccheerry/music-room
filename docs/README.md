@@ -24,7 +24,7 @@ Four extensions are implemented on top of that:
 | Layer | Technology | Why |
 |---|---|---|
 | Language | TypeScript (strict) everywhere | One language and one set of types for the API, the app and their contract |
-| Mobile | React Native + Expo (Expo Router), TanStack Query, Zustand, react-hook-form, expo-audio, expo-secure-store, expo-auth-session | One code base for Android and iOS; the app only caches and renders server state |
+| Mobile | React Native + Expo (Expo Router), TanStack Query, Zustand, react-hook-form, expo-audio, expo-secure-store, expo-auth-session, expo-file-system, react-native-ble-plx | One code base for Android, iOS and the web; the app only caches and renders server state |
 | Backend | Node.js 22+, Fastify with the zod type provider, Socket.IO, pino | One zod schema validates, serialises and documents each route; Socket.IO gives rooms, acknowledgements and reconnection |
 | API style | REST over JSON for every change, Socket.IO for broadcasts | A single write path to validate, limit, log and document; JSON is native to both sides and to Swagger |
 | Database | PostgreSQL 16 through Prisma | Transactions, unique constraints and row locks solve the concurrency cases; typed queries and migrations |
@@ -126,7 +126,7 @@ The app has five tabs:
 - **Control** (Music Control Delegation): devices this user may control, with a remote (play, pause, next, previous, volume) for each.
 - **Profile**: the three profile tiers and music preferences, plus friends, devices and their grants, linked accounts, password and log out.
 
-Every feature except two works in Expo Go. Social login and the links in mails (`musicroom://…`) need the development build; with Expo Go, set `APP_LINK_URL=exp://<lan-ip>:8081/--/` so the mail links open the app.
+Every feature except three works in Expo Go. Social login, the links in mails (`musicroom://…`) and beacon scanning need the development build; with Expo Go, set `APP_LINK_URL=exp://<lan-ip>:8081/--/` so the mail links open the app.
 
 ### Development build
 
@@ -191,6 +191,7 @@ make fclean    # also remove volumes, local images and node_modules
 - The API tests never use the development database. They run on `TEST_DATABASE_URL`, by default the same server with `_test` appended to the database name (`musicroom_test`). Every run creates it if needed, applies the migrations and empties it; the runner refuses to start if it points to `DATABASE_URL`.
 - External services are replaced at their boundary in tests: the Deezer HTTP client and the Google / Facebook verifiers.
 - Concurrency is tested explicitly: simultaneous votes from many users, duplicated votes, simultaneous playlist moves, and random operation sequences from several clients (property-based) checking that the playlist order is always consistent.
+- Plans, offline replay and beacons have their own integration tests: gated routes as free and premium users, parallel event creation against the free cap, duplicated and parallel idempotency keys, beacon lookup for owners, guests and strangers.
 - A generated test calls every route as a stranger and expects `401`, `403` or `404`; it fails when a route is added without a rule.
 - `docs/openapi.json` is compared with the running API by a test: run `make docs` after changing a route.
 - `make coverage` reports coverage and fails under 80 %.

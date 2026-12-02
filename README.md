@@ -17,8 +17,7 @@ Three services sit on top of a shared account system:
 - **Music Control Delegation** — lend the remote of one of your devices to the
   friends you choose.
 
-The interesting part is not playing music, it is that **many people act on the
-same list at the same instant**. Votes are rows protected by a primary key, so a
+Many people act on the same list at the same instant. Votes are rows protected by a primary key, so a
 double vote cannot exist and the order is computed, never stored. Playlist
 positions are fractional keys, so a move rewrites a single row, and every
 operation runs under a short row lock and names tracks by id rather than by
@@ -74,6 +73,11 @@ address can be changed from its settings.
 | **mobile** | Design | One language on Android and iOS: system type, one violet accent, native icons through `expo-symbols`, light and dark |
 | **mobile** | Tablets | A navigation rail replaces the tab bar from 600 dp, content in a centred column |
 | **mobile** | Settings | Back-end URL editable and tested from the app |
+| **mobile** | Web | Same code exported to the web; list and detail side by side from 1024 px |
+| **plans** | Free vs Premium | One server guard: creating playlists, location licenses and more than three events need Premium |
+| **playlists** | Idempotent replay | `Idempotency-Key` per operation, recorded inside the playlist lock, applied once |
+| **mobile** | Offline | Stored cache, outbox of playlist edits replayed on reconnect, downloaded previews |
+| **events** | iBeacon | Beacon identity per event; Android phones nearby look it up and show the event and its queue |
 | **loadtest** | Ramp-up | Artillery scenarios mixing HTTP and Socket.IO for the three services |
 
 <br>
@@ -99,8 +103,8 @@ captured mails on `http://localhost:8025`. The same contract is in
 `make install up` alone also works: the API container applies the migrations when it starts.
 
 Open the app with Expo Go (`make mobile`, scan the QR code), with the development build
-(`make mobile-android` once, then `make mobile-dev`), or in a browser preview by pressing `w`
-in a running Expo server.
+(`make mobile-android` once, then `make mobile-dev`), or in a browser with `make web`
+(`http://localhost:8081`).
 
 ### A vote, end to end
 
@@ -166,7 +170,7 @@ percentiles, bottleneck — are in [`docs/RAMP_UP.md`](docs/RAMP_UP.md).
 | Node.js ≥ 22 + npm | Everything | Workspaces install every dependency from `package-lock.json` |
 | Docker + Compose | Postgres, Mailpit, API | `make up` |
 | `make` | Driving the build | Single entry point |
-| Android Studio / Xcode | Development build | Needed for native OAuth and mail links; Expo Go is enough for the rest |
+| Android Studio / Xcode | Development build | Needed for native OAuth, mail links and beacon scanning; Expo Go is enough for the rest |
 | A phone or emulator | Running the app | Same network as the API, or set its URL in **Settings** |
 
 Nothing is vendored: every library is downloaded by `make install`.
@@ -189,7 +193,10 @@ make lint      # eslint + prettier check + type check
 make format    # fix formatting
 make docs      # export docs/openapi.json (database up)
 make mobile    # Expo dev server for Expo Go
-make mobile-android  # development build (social login) on Android
+make web       # export the web app and serve it on port 8081
+make mobile-dev      # Expo dev server for an installed development build
+make mobile-android  # development build (social login, beacons) on Android
+make mobile-ios      # development build on an iPhone (macOS + Xcode)
 make loadtest  # Artillery scenarios, reports in loadtest/reports
 make clean     # stop Docker and remove builds
 make fclean    # also remove volumes, local images and node_modules
@@ -383,7 +390,7 @@ Ideas not implemented:
 ## ⚙️ Technical Specifications
 
 - **Languages**: TypeScript (strict) everywhere
-- **Mobile**: React Native + Expo, Expo Router, TanStack Query, Zustand, expo-audio, expo-secure-store
+- **Mobile**: React Native + Expo, Expo Router, TanStack Query, Zustand, expo-audio, expo-secure-store, expo-file-system, react-native-ble-plx
 - **Back-end**: Node.js ≥ 22, Fastify, zod type provider, Socket.IO
 - **Database**: PostgreSQL 16 through Prisma; raw SQL only for row locks and partial indexes
 - **API**: REST, JSON, `/api/v1`, OpenAPI 3 at `/docs`; errors `{ error: { code, message } }`
