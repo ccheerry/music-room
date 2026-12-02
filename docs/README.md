@@ -53,16 +53,16 @@ Nothing is vendored: every dependency is downloaded by `make install`.
 ## Setup
 
 ```bash
-cp .env.example .env    # fill in the values described below
 make dev                # api in watch mode + Expo dev server
 ```
+
+The first `make` command that needs it creates `.env` from `.env.example` with a random `JWT_SECRET`; edit it afterwards for the optional values described below. An existing `.env` is never overwritten. To create it by hand instead, copy `.env.example` and set `JWT_SECRET` to the output of `openssl rand -base64 48`.
 
 `make dev` runs `make setup` first, which only does what is missing: installs the dependencies when `package-lock.json` changed, builds `packages/shared`, generates the Prisma client, starts Postgres and Mailpit, applies pending migrations and loads the demo data into an empty database.
 
 The shortest way to a running backend, with the API in Docker as well:
 
 ```bash
-cp .env.example .env
 make install up seed
 ```
 
@@ -74,16 +74,18 @@ make install up seed
 |---|---|
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Account and database created by the Postgres container |
 | `DATABASE_URL` | PostgreSQL connection used from the host (`make dev`, `migrate`, `seed`, `test`) |
-| `PORT` / `LOG_LEVEL` | API port (3000) and log level |
+| `HOST` / `PORT` / `LOG_LEVEL` | Listen address (default `0.0.0.0`), port (3000) and log level |
+| `NODE_ENV` | `development` (default), `test` or `production` |
 | `TEST_DATABASE_URL` | Optional, database used by the API tests (default: `DATABASE_URL` with `_test` appended) |
-| `JWT_SECRET` | Access token signature, at least 32 characters (`openssl rand -base64 48`) |
+| `JWT_SECRET` | Access token signature: at least 32 random characters (`openssl rand -base64 48`). The old example value and repetitive strings are refused |
 | `CORS_ORIGINS` | Browser origins allowed to call the API (Expo Web), comma-separated |
 | `RATE_LIMIT_MAX` | Requests per minute for one user, or one address when logged out (default 300) |
 | `AUTH_RATE_LIMIT_MAX` | Requests per 15 minutes for one address on each of login, sign-up, resend and forgot password (default 30) |
+| `ACTION_LOG_RETENTION_DAYS` | Action log rows older than this are deleted every hour (default 90) |
 | `TRUST_PROXY` | `true` when the API runs behind a reverse proxy, so limits use the real client address |
 | `SMTP_HOST` / `SMTP_PORT` | Mail server (Mailpit in development) |
 | `MAIL_FROM` | Sender of verification and reset mails |
-| `APP_LINK_URL` | Base of the password reset links in mails: `musicroom://` for a build, `exp://<lan-ip>:8081/--/` for Expo Go. Empty: `make dev` fills in the Expo Go link with the detected IP, `musicroom://` elsewhere |
+| `APP_LINK_URL` | Base of the optional link next to the reset code in mails: `musicroom://` for a build, `exp://<lan-ip>:8081/--/` for Expo Go. Empty: `make dev` fills in the Expo Go link with the detected IP, `musicroom://` elsewhere |
 | `GOOGLE_CLIENT_IDS` | Accepted audiences for Google id tokens, comma-separated (web, iOS, Android client ids) |
 | `FACEBOOK_APP_ID` / `FACEBOOK_APP_SECRET` | Facebook token verification |
 | `EXPO_PUBLIC_API_URL` | Backend URL forced into the app. Empty: port 3000 on the machine serving the app |
@@ -101,7 +103,9 @@ Social login is optional: while the server variables are empty, `/auth/google` a
 | API documentation (Swagger) | `http://localhost:3000/docs` |
 | Same contract as a file | `docs/openapi.json` |
 | Socket.IO contract | `docs/API_REALTIME.md` |
-| Captured mails (Mailpit) | `http://localhost:8025` |
+| Captured mails (Mailpit) | `http://localhost:8025`, on the development machine only |
+
+Postgres (5432) and Mailpit (1025, 8025) are bound to `127.0.0.1`, so they are not reachable from the network; only the API port is. Verification and reset codes are therefore read in Mailpit on the development machine, and the 6-digit code is typed in the app on the phone.
 
 The app finds the API by itself: with `EXPO_PUBLIC_API_URL` empty it calls port 3000 on the machine that serves it, the dev server's IP on a phone (Expo Go or a development build) and the page host in a browser, so a change of network needs no change of configuration. The address can still be overridden at runtime from the **Settings** screen, which also tests the connection; only an override is stored, and resetting it returns to the detected address.
 
@@ -112,7 +116,9 @@ To open the app:
 - **Web build**: `make web` exports the web app and serves it on `http://localhost:8081` (keep that origin in `CORS_ORIGINS`). The backend address can be changed in Settings.
 - **Browser preview**: `npm -w @music-room/mobile run web` (with the `.env` values loaded, as the Make targets do), or press `w` in a running Expo server, then open `http://localhost:8081`. It is a development preview of the same code, with the limitations listed at the end of this file.
 
-`make seed` creates four verified accounts, all with the password `musicroom1`: `alice@musicroom.local`, `bob@musicroom.local`, `carol@musicroom.local` and `dave@musicroom.local`. Alice is friends with Bob and Carol, Dave has a pending request to Alice. Alice owns the event "Friday party" (Bob invited) and the playlist "Road trip" (Bob is a member, only members edit).
+`make seed` creates four verified accounts, all with the password `musicroom1`: `alice@musicroom.local`, `bob@musicroom.local`, `carol@musicroom.local` and `dave@musicroom.local`. Alice is friends with Bob and Carol, Dave has a pending request to Alice. Alice owns the event "Friday party" (Bob invited) and the playlist "Road trip" (Bob is a member, only members edit). Alice and Bob are on the Premium plan, Carol and Dave on the Free one.
+
+New accounts start on the Free plan. Creating a playlist or an event with a location license needs Premium: switch in **Profile > Plan > Premium** (a demonstration, nothing is paid), or log in as Alice or Bob.
 
 ### The app
 
@@ -126,7 +132,7 @@ The app has five tabs:
 - **Control** (Music Control Delegation): devices this user may control, with a remote (play, pause, next, previous, volume) for each.
 - **Profile**: the three profile tiers and music preferences, plus friends, devices and their grants, linked accounts, password and log out.
 
-Every feature except three works in Expo Go. Social login, the password reset link (`musicroom://…`) and beacon scanning need the development build; with Expo Go, leave `APP_LINK_URL` empty and `make dev` sets `exp://<lan-ip>:8081/--/` so the link opens the app. Email confirmation needs no link: the 6-digit code from the mail is typed in the app.
+Every feature except three works in Expo Go. Social login and beacon scanning need the development build. Email confirmation and password reset need no link: the 6-digit code from the mail is typed in the app. The reset mail also carries an optional link; with Expo Go, leave `APP_LINK_URL` empty and `make dev` sets `exp://<lan-ip>:8081/--/` so it opens the app.
 
 ### Development build
 
@@ -195,7 +201,7 @@ make fclean    # also remove volumes, local images and node_modules
 - A generated test calls every route as a stranger and expects `401`, `403` or `404`; it fails when a route is added without a rule.
 - `docs/openapi.json` is compared with the running API by a test: run `make docs` after changing a route.
 - `make coverage` reports coverage and fails under 80 %.
-- `make loadtest` runs the load scenarios against a running stack (`make up`); it writes its users into the database of `DATABASE_URL` and removes them at the end. `LOADTEST_RATE` (new users per second, default 20) and `LOADTEST_TARGET` can be passed to `make`. Method and results are in `docs/RAMP_UP.md`.
+- `make loadtest` runs the load scenarios against a running stack (`make up`); it writes its users into the database of `DATABASE_URL` and removes them at the end. `LOADTEST_RATE` (new users per second, default 20), `LOADTEST_USERS` (accounts the seed creates, default 2000) and `LOADTEST_TARGET` can be passed to `make`. Method and results are in `docs/RAMP_UP.md`.
 - `apps/mobile/.maestro` holds five end-to-end flows for Maestro (sign up and verify, log in, vote, edit a playlist, delegate control); they need a device or emulator with the app installed and are not part of `make test`.
 
 ## Documentation
@@ -251,8 +257,8 @@ docs/                  OpenAPI file, Socket.IO contract, security notes, load te
 
 ## Security
 
-- Passwords hashed with argon2id; mail tokens are single-use and stored hashed.
-- Email confirmation uses a 6-digit code typed in the app. It only counts for the address it was sent to (stored hashed with the account id), expires after 1 hour, is replaced by any newer code and stops working after 5 wrong tries, on top of the per-address rate limit; an unknown address gets the same answer as a wrong code.
+- Passwords hashed with argon2id; mail codes are single-use and stored hashed.
+- Email confirmation and password reset use a 6-digit code typed in the app. It only counts for the address it was sent to (stored hashed with the account id), expires after 1 hour, is replaced by any newer code and stops working after 5 wrong tries, on top of the per-address rate limit; an unknown address gets the same answer as a wrong code.
 - Refresh tokens rotate on every use; reusing an old one revokes the whole session family.
 - Every body, query, parameter, socket payload and external response is validated with zod.
 - Errors follow `{ error: { code, message } }` and never include stack traces. Private resources answer `404` to users without access, and authentication endpoints do not reveal whether an account exists.

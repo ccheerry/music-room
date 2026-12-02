@@ -290,7 +290,7 @@
 				"tags": [
 					"auth"
 				],
-				"description": "Always 204, also when the email is taken (the owner gets a mail instead).",
+				"description": "Always 204, also when the email is taken (the owner gets a mail instead). An address waiting for confirmation is never changed by a new sign-up: no new password, no new code.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -439,7 +439,7 @@
 				"tags": [
 					"auth"
 				],
-				"description": "The code is single use, valid for 1 hour and only for the address it was sent to; a new one replaces it. After 5 wrong codes it stops working and a new one must be requested. 400 INVALID_TOKEN also for an unknown address.",
+				"description": "The code is single use, valid for 1 hour and only for the address it was sent to; a new one replaces it. After 5 tries it stops working and a new one must be requested. 400 INVALID_TOKEN also for an unknown address.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -877,7 +877,7 @@
 						}
 					},
 					"429": {
-						"description": "Too many attempts from this address, or too many failures for this email",
+						"description": "Too many attempts from this address, or too many failures for this email from this address",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -910,7 +910,7 @@
 											"message": "Event not found"
 										}
 									},
-									"description": "Too many attempts from this address, or too many failures for this email"
+									"description": "Too many attempts from this address, or too many failures for this email from this address"
 								}
 							}
 						}
@@ -1109,7 +1109,7 @@
 				"tags": [
 					"auth"
 				],
-				"description": "Ends that session on its device. Always 204, also for an unknown token.",
+				"description": "Ends that session and closes the sockets of its device. Always 204, also for an unknown token.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -1232,11 +1232,11 @@
 		},
 		"/api/v1/auth/forgot-password": {
 			"post": {
-				"summary": "Send a password reset mail",
+				"summary": "Send a password reset code",
 				"tags": [
 					"auth"
 				],
-				"description": "Always 204, whether or not the account exists.",
+				"description": "Always 204, whether or not the account exists. Mails a 6-digit code, valid for 1 hour; a new one replaces the previous one.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -1357,11 +1357,11 @@
 		},
 		"/api/v1/auth/reset-password": {
 			"post": {
-				"summary": "Set a new password with the token from the reset mail",
+				"summary": "Set a new password with the 6-digit code from the reset mail",
 				"tags": [
 					"auth"
 				],
-				"description": "Logs every session of the account out.",
+				"description": "The code is single use, valid for 1 hour and only for the address it was sent to. After 5 tries it stops working and a new one must be requested. 400 INVALID_TOKEN also for an unknown address. Confirms the email, logs every session of the account out, closes its sockets and lifts the login lock.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -1369,10 +1369,13 @@
 							"schema": {
 								"type": "object",
 								"properties": {
-									"token": {
+									"email": {
 										"type": "string",
-										"minLength": 1,
-										"maxLength": 256
+										"maxLength": 254
+									},
+									"code": {
+										"type": "string",
+										"pattern": "^\\d{6}$"
 									},
 									"password": {
 										"type": "string",
@@ -1391,12 +1394,14 @@
 									}
 								},
 								"required": [
-									"token",
+									"email",
+									"code",
 									"password"
 								],
 								"additionalProperties": false,
 								"example": {
-									"token": "<token from the reset mail>",
+									"email": "ana@example.com",
+									"code": "731905",
 									"password": "newpass99"
 								}
 							}
@@ -1458,7 +1463,7 @@
 						}
 					},
 					"429": {
-						"description": "Too many requests",
+						"description": "Too many attempts from this address",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1491,7 +1496,7 @@
 											"message": "Event not found"
 										}
 									},
-									"description": "Too many requests"
+									"description": "Too many attempts from this address"
 								}
 							}
 						}
@@ -7061,7 +7066,7 @@
 				"tags": [
 					"events"
 				],
-				"description": "Making a public event private removes from its live room whoever can no longer see it. Switching to the LOCATION license needs Premium (403 PREMIUM_REQUIRED). 409 BEACON_TAKEN when another event uses the beacon.",
+				"description": "Making a public event private removes from its live room whoever can no longer see it. Making it private or invite-only withdraws the votes of whoever may no longer vote. Switching to the LOCATION license needs Premium (403 PREMIUM_REQUIRED). 409 BEACON_TAKEN when another event uses the beacon.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -8341,7 +8346,7 @@
 				"tags": [
 					"events"
 				],
-				"description": "On a private event the user also leaves its live room at once.",
+				"description": "On a private event the user also leaves its live room at once. When the event is private or invite-only, their votes on waiting tracks are withdrawn; tracks they suggested stay.",
 				"parameters": [
 					{
 						"schema": {
@@ -13758,7 +13763,7 @@
 						"in": "header",
 						"name": "idempotency-key",
 						"required": false,
-						"description": "Applied once per key and user"
+						"description": "Applied once per key and user; a new key for every new operation"
 					}
 				],
 				"security": [
@@ -14239,7 +14244,7 @@
 						}
 					},
 					"422": {
-						"description": "Default Response",
+						"description": "LIST_FULL, or IDEMPOTENCY_KEY_REUSED",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -14271,7 +14276,8 @@
 											"code": "NOT_FOUND",
 											"message": "Event not found"
 										}
-									}
+									},
+									"description": "LIST_FULL, or IDEMPOTENCY_KEY_REUSED"
 								}
 							}
 						}
@@ -14456,7 +14462,7 @@
 						"in": "header",
 						"name": "idempotency-key",
 						"required": false,
-						"description": "Applied once per key and user"
+						"description": "Applied once per key and user; a new key for every new operation"
 					}
 				],
 				"security": [
@@ -14932,6 +14938,45 @@
 									],
 									"additionalProperties": false,
 									"description": "STALE: an entry named in the request no longer exists"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "IDEMPOTENCY_KEY_REUSED: the key was already used on another playlist or for another operation",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"error": {
+											"type": "object",
+											"properties": {
+												"code": {
+													"type": "string"
+												},
+												"message": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"code",
+												"message"
+											],
+											"additionalProperties": false
+										}
+									},
+									"required": [
+										"error"
+									],
+									"additionalProperties": false,
+									"example": {
+										"error": {
+											"code": "NOT_FOUND",
+											"message": "Event not found"
+										}
+									},
+									"description": "IDEMPOTENCY_KEY_REUSED: the key was already used on another playlist or for another operation"
 								}
 							}
 						}
@@ -15013,7 +15058,7 @@
 						"in": "header",
 						"name": "idempotency-key",
 						"required": false,
-						"description": "Applied once per key and user"
+						"description": "Applied once per key and user; a new key for every new operation"
 					}
 				],
 				"security": [
@@ -15489,6 +15534,45 @@
 									],
 									"additionalProperties": false,
 									"description": "STALE: an entry named in the request no longer exists"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "IDEMPOTENCY_KEY_REUSED: the key was already used on another playlist or for another operation",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"error": {
+											"type": "object",
+											"properties": {
+												"code": {
+													"type": "string"
+												},
+												"message": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"code",
+												"message"
+											],
+											"additionalProperties": false
+										}
+									},
+									"required": [
+										"error"
+									],
+									"additionalProperties": false,
+									"example": {
+										"error": {
+											"code": "NOT_FOUND",
+											"message": "Event not found"
+										}
+									},
+									"description": "IDEMPOTENCY_KEY_REUSED: the key was already used on another playlist or for another operation"
 								}
 							}
 						}
@@ -16975,7 +17059,7 @@
 						}
 					},
 					"429": {
-						"description": "Too many requests",
+						"description": "Too many attempts from this address",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -17008,7 +17092,7 @@
 											"message": "Event not found"
 										}
 									},
-									"description": "Too many requests"
+									"description": "Too many attempts from this address"
 								}
 							}
 						}
@@ -17236,7 +17320,7 @@
 						}
 					},
 					"429": {
-						"description": "Too many requests",
+						"description": "Too many attempts from this address",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -17269,7 +17353,7 @@
 											"message": "Event not found"
 										}
 									},
-									"description": "Too many requests"
+									"description": "Too many attempts from this address"
 								}
 							}
 						}
@@ -17482,7 +17566,7 @@
 						}
 					},
 					"429": {
-						"description": "Too many requests",
+						"description": "Too many attempts from this address",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -17515,7 +17599,7 @@
 											"message": "Event not found"
 										}
 									},
-									"description": "Too many requests"
+									"description": "Too many attempts from this address"
 								}
 							}
 						}
@@ -17728,7 +17812,7 @@
 						}
 					},
 					"429": {
-						"description": "Too many requests",
+						"description": "Too many attempts from this address",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -17761,7 +17845,7 @@
 											"message": "Event not found"
 										}
 									},
-									"description": "Too many requests"
+									"description": "Too many attempts from this address"
 								}
 							}
 						}

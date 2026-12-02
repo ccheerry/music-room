@@ -90,12 +90,11 @@ address can be changed from its settings.
 ### Build and run
 
 ```bash
-cp .env.example .env          # OAuth client ids are optional
-make dev                      # installs, migrates and seeds if needed, then api + Expo
+make dev                      # creates .env (random JWT_SECRET), installs, migrates, seeds, then api + Expo
 ```
 
 API on `http://localhost:3000`, interactive docs on `http://localhost:3000/docs`,
-captured mails on `http://localhost:8025`. The same contract is in
+captured mails on `http://localhost:8025` (Postgres and Mailpit listen on localhost only). The same contract is in
 [`docs/openapi.json`](docs/openapi.json), the Socket.IO one in
 [`docs/API_REALTIME.md`](docs/API_REALTIME.md), the threat model in
 [`docs/SECURITY.md`](docs/SECURITY.md).
@@ -170,7 +169,7 @@ percentiles, bottleneck — are in [`docs/RAMP_UP.md`](docs/RAMP_UP.md).
 | Node.js ≥ 22 + npm | Everything | Workspaces install every dependency from `package-lock.json` |
 | Docker + Compose | Postgres, Mailpit, API | `make up` |
 | `make` | Driving the build | Single entry point |
-| Android Studio / Xcode | Development build | Needed for native OAuth, password reset links and beacon scanning; Expo Go is enough for the rest |
+| Android Studio / Xcode | Development build | Needed for native OAuth and beacon scanning; Expo Go is enough for the rest |
 | A phone or emulator | Running the app | Same network as the API, or set its URL in **Settings** |
 
 Nothing is vendored: every library is downloaded by `make install`.
@@ -210,7 +209,8 @@ refuses to start if a required one is missing.
 | Variable | Purpose |
 |----------|---------|
 | `DATABASE_URL` | PostgreSQL connection |
-| `JWT_SECRET` | Access token signature |
+| `JWT_SECRET` | Access token signature, random (filled in when `make` creates `.env`) |
+| `ACTION_LOG_RETENTION_DAYS` | Days an action log row is kept (default 90) |
 | `CORS_ORIGINS` | Browser origins allowed to call the API |
 | `SMTP_HOST` / `SMTP_PORT` | Mailpit in development |
 | `GOOGLE_CLIENT_IDS` | Accepted audiences for Google id tokens (optional) |
@@ -235,7 +235,8 @@ music-room/
 ├── docker-compose.yml                    # postgres, mailpit, api
 ├── .env.example                          # Every variable, no secret
 ├── package.json                          # npm workspaces
-│
+├── .github/workflows/                    # CI: lint, type check, tests, audit
+├── docs/                                 # Reference README, OpenAPI, realtime contract, security, ramp-up
 │
 ├── packages/
 │   └── shared/                           # zod schemas, DTO types, socket event map
@@ -246,8 +247,12 @@ music-room/
 │   │   ├── src/
 │   │   │   ├── app.ts                    # Builds the Fastify instance
 │   │   │   ├── server.ts                 # Listens
+│   │   │   ├── config/                   # Environment schema (zod)
+│   │   │   ├── lib/                      # Tokens, limits, geo, LRU, social verifiers
+│   │   │   ├── mail/                     # SMTP mailer
 │   │   │   ├── plugins/                  # auth, swagger, action-log, errors
 │   │   │   └── modules/
+│   │   │       ├── health/               # Liveness and process metrics
 │   │   │       ├── auth/                 # register, login, refresh, mails
 │   │   │       ├── social/               # Google / Facebook sign-in and linking
 │   │   │       ├── me/                   # current user, password
@@ -259,6 +264,7 @@ music-room/
 │   │   │       ├── devices/              # Music Control Delegation
 │   │   │       ├── plans/                # Free and Premium offers, the plan guard
 │   │   │       └── realtime/             # Socket.IO server and rooms
+│   │   ├── scripts/                      # OpenAPI export, load test seed
 │   │   └── test/                         # Integration and concurrency tests
 │   │
 │   └── mobile/
@@ -271,6 +277,7 @@ music-room/
 │       │   ├── constants/                # theme: palette, type scale, spacing
 │       │   ├── hooks/                    # theme, debounce
 │       │   ├── stores/                   # session, settings
+│       │   ├── utils/                    # Small helpers
 │       │   └── components/               # Shared UI
 │       └── test/                         # Component and unit tests
 │
@@ -378,7 +385,7 @@ Ideas not implemented:
   versions
 - **Realtime state**: rooms, versioned broadcasts, reconnection and resync
   without trusting that every message arrived
-- **Authentication**: password hashing, mail tokens, OAuth token verification on
+- **Authentication**: password hashing, single-use mail codes, OAuth token verification on
   the server, refresh rotation and theft detection
 - **Authorization**: one function per rule, tested against every role
 - **API as a product**: schemas that validate, serialise and document at once
