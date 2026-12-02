@@ -83,10 +83,10 @@ make install up seed
 | `TRUST_PROXY` | `true` when the API runs behind a reverse proxy, so limits use the real client address |
 | `SMTP_HOST` / `SMTP_PORT` | Mail server (Mailpit in development) |
 | `MAIL_FROM` | Sender of verification and reset mails |
-| `APP_LINK_URL` | Base of the links in mails: `musicroom://` for a build, `exp://<lan-ip>:8081/--/` for Expo Go |
+| `APP_LINK_URL` | Base of the links in mails: `musicroom://` for a build, `exp://<lan-ip>:8081/--/` for Expo Go. Empty: `make dev` fills in the Expo Go link with the detected IP, `musicroom://` elsewhere |
 | `GOOGLE_CLIENT_IDS` | Accepted audiences for Google id tokens, comma-separated (web, iOS, Android client ids) |
 | `FACEBOOK_APP_ID` / `FACEBOOK_APP_SECRET` | Facebook token verification |
-| `EXPO_PUBLIC_API_URL` | Default backend URL of the app |
+| `EXPO_PUBLIC_API_URL` | Backend URL forced into the app. Empty: port 3000 on the machine serving the app |
 | `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` / `_IOS_` / `_ANDROID_` | Google client ids used by the app |
 | `EXPO_PUBLIC_FACEBOOK_APP_ID` | Facebook app id used by the app |
 | `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` | Maps SDK for Android key for the event map; iOS uses Apple Maps and Expo Go ships its own key |
@@ -103,12 +103,12 @@ Social login is optional: while the server variables are empty, `/auth/google` a
 | Socket.IO contract | `docs/API_REALTIME.md` |
 | Captured mails (Mailpit) | `http://localhost:8025` |
 
-The backend address used by the app can be changed at runtime from its **Settings** screen, which also tests the connection. A phone on the same network reaches the API through the machine's LAN IP (`http://<lan-ip>:3000`); `localhost` only works on an emulator or in the browser.
+The app finds the API by itself: with `EXPO_PUBLIC_API_URL` empty it calls port 3000 on the machine that serves it, the dev server's IP on a phone (Expo Go or a development build) and the page host in a browser, so a change of network needs no change of configuration. The address can still be overridden at runtime from the **Settings** screen, which also tests the connection; only an override is stored, and resetting it returns to the detected address.
 
 To open the app:
 
 - **Expo Go**: run `make dev` (or `make mobile` when the API runs in Docker) and scan the QR code with Expo Go, or press `a` for an Android emulator.
-- **Development build** (needed for social login): install it once (see below), then run `make mobile-dev` and press `a`, or scan its QR code with the phone's camera. Over USB, `adb reverse tcp:3000 tcp:3000` lets the app reach the API on `localhost`; over Wi-Fi, set the machine's LAN IP in **Settings**.
+- **Development build** (needed for social login): install it once (see below), then run `make mobile-dev` and press `a`, or scan its QR code with the phone's camera. Over Wi-Fi the app reaches the API through the dev server's IP; over USB, `adb reverse tcp:3000 tcp:3000` lets it reach `localhost`.
 - **Web build**: `make web` exports the web app and serves it on `http://localhost:8081` (keep that origin in `CORS_ORIGINS`). The backend address can be changed in Settings.
 - **Browser preview**: `npm -w @music-room/mobile run web` (with the `.env` values loaded, as the Make targets do), or press `w` in a running Expo server, then open `http://localhost:8081`. It is a development preview of the same code, with the limitations listed at the end of this file.
 
@@ -126,7 +126,7 @@ The app has five tabs:
 - **Control** (Music Control Delegation): devices this user may control, with a remote (play, pause, next, previous, volume) for each.
 - **Profile**: the three profile tiers and music preferences, plus friends, devices and their grants, linked accounts, password and log out.
 
-Every feature except three works in Expo Go. Social login, the links in mails (`musicroom://…`) and beacon scanning need the development build; with Expo Go, set `APP_LINK_URL=exp://<lan-ip>:8081/--/` so the mail links open the app.
+Every feature except three works in Expo Go. Social login, the links in mails (`musicroom://…`) and beacon scanning need the development build; with Expo Go, leave `APP_LINK_URL` empty and `make dev` sets `exp://<lan-ip>:8081/--/` so the mail links open the app.
 
 ### Development build
 

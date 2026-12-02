@@ -215,7 +215,7 @@ refuses to start if a required one is missing.
 | `SMTP_HOST` / `SMTP_PORT` | Mailpit in development |
 | `GOOGLE_CLIENT_IDS` | Accepted audiences for Google id tokens (optional) |
 | `FACEBOOK_APP_ID` / `FACEBOOK_APP_SECRET` | Facebook token verification (optional) |
-| `EXPO_PUBLIC_API_URL` | Default back-end URL of the app |
+| `EXPO_PUBLIC_API_URL` | Back-end URL forced into the app (empty: the machine serving it) |
 | `EXPO_PUBLIC_GOOGLE_*` / `EXPO_PUBLIC_FACEBOOK_APP_ID` | Provider ids used by the app (optional) |
 
 <br>

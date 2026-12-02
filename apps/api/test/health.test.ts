@@ -66,6 +66,7 @@ describe('loadEnv', () => {
 			JWT_SECRET: 'x'.repeat(32),
 		};
 		expect(loadEnv(base).APP_LINK_URL).toBe('musicroom://');
+		expect(loadEnv({ ...base, APP_LINK_URL: '' }).APP_LINK_URL).toBe('musicroom://');
 		expect(loadEnv({ ...base, APP_LINK_URL: 'exp://10.0.0.5:8081/--/' }).APP_LINK_URL).toBe(
 			'exp://10.0.0.5:8081/--/',
 		);

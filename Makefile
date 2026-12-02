@@ -2,6 +2,9 @@ API := npm -w @music-room/api run
 LOAD_ENV := set -a && . ../../.env && set +a
 # Same from the repository root: the Expo server needs the EXPO_PUBLIC_* variables.
 ROOT_ENV := set -a && . ./.env && set +a
+# This machine's address on the network: the default for Expo Go links in mails.
+LAN_IP := $(shell ip route get 1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($$i == "src") print $$(i + 1)}')
+EXPO_GO_LINK := export APP_LINK_URL=$${APP_LINK_URL:-exp://$(LAN_IP):8081/--/}
 
 help: ## Show this help
 	@awk 'BEGIN { FS = ":.*## " } /^[a-z-]+:.*## / { printf "  make %-10s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -42,7 +45,7 @@ down: ## Stop the Docker stack
 # The api container holds port 3000: stop it so the watch-mode api can bind it.
 dev: setup ## Api in watch mode + Expo (runs setup, stops the api container)
 	docker compose stop api
-	trap 'kill 0' INT; $(API) dev & $(ROOT_ENV) && npm -w @music-room/mobile run start
+	$(ROOT_ENV) && $(EXPO_GO_LINK) && trap 'kill 0' INT; $(API) dev & npm -w @music-room/mobile run start
 
 migrate: ## Apply Prisma migrations
 	cd apps/api && $(LOAD_ENV) && npx prisma migrate dev
