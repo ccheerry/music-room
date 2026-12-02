@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Track } from '@music-room/shared';
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react-native';
 import { File } from 'expo-file-system';
 
@@ -13,7 +13,13 @@ import {
 	useDownloads,
 } from '@/features/offline/downloads';
 import { useOutbox } from '@/features/offline/outbox';
-import { persistCache, restoreCache } from '@/features/offline/persist-cache';
+import {
+	MAX_BYTES,
+	persistCache,
+	restoreCache,
+	SAVE_DELAY_MS,
+	saveCache,
+} from '@/features/offline/persist-cache';
 import { loadFresh, usePlayer } from '@/features/player/player';
 import { ago } from '@/realtime/connection-banner';
 import { useSession } from '@/stores/session';
@@ -37,41 +43,99 @@ beforeEach(async () => {
 });
 
 describe('stored query cache', () => {
-	it('keeps events and playlists, never the profile', async () => {
+	// Garbage-collection timers would hold Jest open, even after a failed test.
+	const clients: QueryClient[] = [];
+	const client = () => {
+		const c = new QueryClient();
+		clients.push(c);
+		return c;
+	};
+	afterEach(() => clients.splice(0).forEach((c) => c.clear()));
+	const cacheWrites = () =>
+		jest
+			.mocked(AsyncStorage.setItem)
+			.mock.calls.filter(([key]) => key === 'query-cache-v1')
+			.map(([, value]) => value);
+
+	it('keeps event and playlist lists and details, never the profile', async () => {
 		jest.useFakeTimers();
-		const before = new QueryClient();
+		const before = client();
 		const stop = persistCache(before);
 		before.setQueryData(['events', 'list', 'all', ''], { items: [], hasMore: false });
-		before.setQueryData(['playlists', 'p1', 'entries'], { version: 2 });
+		before.setQueryData(['playlists', 'p1'], { name: 'P' });
 		before.setQueryData(['me'], { email: 'a@b.co' });
-		jest.advanceTimersByTime(1500);
+		jest.advanceTimersByTime(1000);
+		expect(await AsyncStorage.getItem('query-cache-v1')).toBeNull();
+		jest.advanceTimersByTime(SAVE_DELAY_MS);
 		jest.useRealTimers();
 		stop();
 		await new Promise((r) => setTimeout(r, 0));
 
-		const after = new QueryClient();
+		const after = client();
 		await restoreCache(after);
-		expect(after.getQueryData(['playlists', 'p1', 'entries'])).toEqual({ version: 2 });
+		expect(after.getQueryData(['playlists', 'p1'])).toEqual({ name: 'P' });
 		expect(after.getQueryData(['events', 'list', 'all', ''])).toBeDefined();
 		expect(after.getQueryData(['me'])).toBeUndefined();
-		// Garbage-collection timers would hold Jest open.
-		before.clear();
-		after.clear();
+	});
+
+	it('stores a live state only while a screen shows it', async () => {
+		const before = client();
+		before.setQueryData(['playlists', 'p1', 'entries'], { version: 2 });
+		before.setQueryData(['events', 'e1', 'state'], { version: 5 });
+		const observer = new QueryObserver(before, {
+			queryKey: ['events', 'e1', 'state'],
+			enabled: false,
+		});
+		const unsubscribe = observer.subscribe(() => undefined);
+		await saveCache(before);
+		unsubscribe();
+
+		const after = client();
+		await restoreCache(after);
+		expect(after.getQueryData(['events', 'e1', 'state'])).toEqual({ version: 5 });
+		expect(after.getQueryData(['playlists', 'p1', 'entries'])).toBeUndefined();
+	});
+
+	it('drops the least recent half and retries when the storage refuses the write', async () => {
+		const before = client();
+		for (let i = 0; i < 4; i++) before.setQueryData(['playlists', `p${i}`], { n: i });
+		const setItem = jest.mocked(AsyncStorage.setItem);
+		setItem.mockClear().mockRejectedValueOnce(new Error('Row too big'));
+		await saveCache(before);
+		expect(cacheWrites()).toHaveLength(2);
+
+		const after = client();
+		await restoreCache(after);
+		const kept = [0, 1, 2, 3].filter((i) => after.getQueryData(['playlists', `p${i}`]));
+		expect(kept.length).toBeGreaterThan(0);
+		expect(kept.length).toBeLessThan(4);
+	});
+
+	it('never tries to write a cache past the size limit', async () => {
+		const before = client();
+		before.setQueryData(['playlists', 'big'], { blob: 'x'.repeat(MAX_BYTES) });
+		before.setQueryData(['playlists', 'small'], { n: 1 });
+		jest.mocked(AsyncStorage.setItem).mockClear();
+		await saveCache(before);
+		expect(cacheWrites()).toHaveLength(1);
+		expect(cacheWrites()[0]!.length).toBeLessThan(MAX_BYTES);
+		const after = client();
+		await restoreCache(after);
+		expect(after.getQueryData(['playlists', 'small'])).toEqual({ n: 1 });
+		expect(after.getQueryData(['playlists', 'big'])).toBeUndefined();
 	});
 
 	it('ignores a cache older than a week', async () => {
-		const old = new QueryClient();
+		const old = client();
 		old.setQueryData(['events', 'e1'], { name: 'Old' });
 		const { dehydrate } = jest.requireActual('@tanstack/react-query');
 		await AsyncStorage.setItem(
 			'query-cache-v1',
 			JSON.stringify({ savedAt: Date.now() - 8 * 24 * 3600 * 1000, state: dehydrate(old) }),
 		);
-		const after = new QueryClient();
+		const after = client();
 		await restoreCache(after);
 		expect(after.getQueryData(['events', 'e1'])).toBeUndefined();
-		old.clear();
-		after.clear();
 	});
 });
 

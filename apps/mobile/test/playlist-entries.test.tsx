@@ -2,6 +2,7 @@ import type { PlaylistEntry } from '@music-room/shared';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { PlaylistEntries } from '@/features/playlists/playlist-entries';
+import { useSwipeHint } from '@/features/playlists/swipe-hint';
 
 const by = { id: '00000000-0000-4000-8000-000000000001', displayName: 'Ana' };
 const entry = (id: string, n: number): PlaylistEntry => ({
@@ -58,6 +59,22 @@ describe('PlaylistEntries', () => {
 		await rerender(<PlaylistEntries entries={[ENTRIES[0]!]} canEdit {...props} />);
 		expect(screen.queryByText('No tracks yet')).toBeNull();
 		expect(rowOf('a')).toBeOnTheScreen();
+	});
+
+	it('tells editors once that rows can be swiped away', async () => {
+		useSwipeHint.setState({ seen: false });
+		await setup(true);
+		expect(screen.getByText(/to remove it/, { includeHiddenElements: true })).toBeOnTheScreen();
+		await fireEvent(rowOf('a'), 'accessibilityAction', {
+			nativeEvent: { actionName: 'delete' },
+		});
+		expect(screen.queryByText(/to remove it/, { includeHiddenElements: true })).toBeNull();
+	});
+
+	it('shows no swipe hint to viewers', async () => {
+		useSwipeHint.setState({ seen: false });
+		await setup(false);
+		expect(screen.queryByText(/to remove it/, { includeHiddenElements: true })).toBeNull();
 	});
 
 	it('hides drag handles from viewers', async () => {

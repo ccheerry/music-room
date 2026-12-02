@@ -26,6 +26,16 @@ export const DEFAULT_API_URL = defaultApiUrl({
 	webHost: Platform.OS === 'web' ? globalThis.location?.hostname : undefined,
 });
 
+// Loopback, private ranges (RFC 1918), link-local, the Android emulator's host, .local names.
+const PRIVATE_HOST =
+	/^(localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|\[::1\]|[\w-]+\.local)$/i;
+
+// Plain http to a host outside the local network: passwords and tokens travel readable.
+export function isExposedHttp(url: string): boolean {
+	const match = /^http:\/\/(\[[^\]]+\]|[^/:?#]+)/i.exec(url.trim());
+	return !!match && !PRIVATE_HOST.test(match[1]!);
+}
+
 type SettingsState = {
 	apiUrl: string;
 	// Scan for event beacons while the app is open (off until the user turns it on).

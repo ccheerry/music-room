@@ -1,8 +1,13 @@
-import type { PlaylistEntry, PlaylistState, Track } from '@music-room/shared';
+import {
+	type PlaylistEntry,
+	PlaylistErrorCode,
+	type PlaylistState,
+	type Track,
+} from '@music-room/shared';
 
 import { onlineManager } from '@tanstack/react-query';
 
-import { playlistKeys, editPlaylist, replayOutbox } from '@/api/playlists';
+import { playlistKeys, editPlaylist, replayOutbox, unqueueRemove } from '@/api/playlists';
 import { useOutbox } from '@/features/offline/outbox';
 import { queryClient } from '@/api/query-client';
 import { afterForDown, afterForDrop, afterForUp, applyOp } from '@/features/playlists/apply-op';
@@ -159,6 +164,27 @@ describe('editPlaylist', () => {
 		expect(await editPlaylist(STATE.playlistId, { kind: 'remove', entryId: A })).toBe('stale');
 		expect(queryClient.getQueryData(key)).toEqual(current);
 	});
+
+	it('keeps a newer broadcast over the state sent with a 409 STALE', async () => {
+		const newer = { ...STATE, version: 8, entries: [entry(C, 3)] };
+		const older = { ...STATE, version: 7, entries: [entry(B, 2)] };
+		globalThis.fetch = jest.fn(async () => {
+			queryClient.setQueryData(key, newer);
+			return reply(409, { error: { code: 'STALE', message: 'x' }, state: older });
+		}) as never;
+		expect(await editPlaylist(STATE.playlistId, { kind: 'remove', entryId: A })).toBe('stale');
+		expect(queryClient.getQueryData(key)).toEqual(newer);
+	});
+
+	it('sends a fresh idempotency key with every edit', async () => {
+		globalThis.fetch = jest.fn().mockResolvedValue(reply(200, { ...STATE, version: 9 }));
+		await editPlaylist(STATE.playlistId, { kind: 'remove', entryId: A });
+		await editPlaylist(STATE.playlistId, { kind: 'remove', entryId: A });
+		const keys = (globalThis.fetch as jest.Mock).mock.calls.map(
+			([, init]) => init.headers['Idempotency-Key'],
+		);
+		expect(new Set(keys).size).toBe(2);
+	});
 });
 
 describe('offline outbox', () => {
@@ -229,6 +255,68 @@ describe('offline outbox', () => {
 
 		expect(useOutbox.getState().ops).toEqual([]);
 		expect(useOutbox.getState().failed).toBe(1);
+	});
+
+	it('sends an edit queued during the replay in the same pass', async () => {
+		await editPlaylist(STATE.playlistId, { kind: 'remove', entryId: A });
+		let queuedLate = false;
+		const fetchMock = jest.fn<Promise<unknown>, [string, RequestInit?]>(async () => {
+			if (!queuedLate) {
+				queuedLate = true;
+				useOutbox.getState().enqueue({
+					opId: 'late',
+					playlistId: STATE.playlistId,
+					op: { kind: 'remove', entryId: B },
+				});
+			}
+			return ok({ ...STATE, version: 9 });
+		});
+		globalThis.fetch = fetchMock as never;
+
+		onlineManager.setOnline(true);
+		await replayOutbox();
+
+		const deletes = fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE');
+		expect(deletes).toHaveLength(2);
+		expect(useOutbox.getState().ops).toEqual([]);
+	});
+
+	it('drops an edit whose key the server says was reused', async () => {
+		await editPlaylist(STATE.playlistId, { kind: 'remove', entryId: A });
+		globalThis.fetch = jest
+			.fn()
+			.mockResolvedValueOnce(
+				reply(422, {
+					error: { code: PlaylistErrorCode.IdempotencyKeyReused, message: 'x' },
+				}),
+			)
+			.mockResolvedValue(ok(STATE));
+
+		onlineManager.setOnline(true);
+		await replayOutbox();
+
+		expect(useOutbox.getState().ops).toEqual([]);
+		expect(useOutbox.getState().failed).toBe(1);
+	});
+
+	it('takes back a queued removal: same entry back, nothing sent', async () => {
+		globalThis.fetch = jest.fn();
+		await editPlaylist(STATE.playlistId, { kind: 'remove', entryId: B });
+		expect(ids(queryClient.getQueryData(key))).toEqual([A, C]);
+
+		expect(unqueueRemove(STATE.playlistId, entry(B, 2), A)).toBe(true);
+
+		expect(useOutbox.getState().ops).toEqual([]);
+		expect(queryClient.getQueryData<PlaylistState>(key)?.entries[1]).toEqual(entry(B, 2));
+		expect(unqueueRemove(STATE.playlistId, entry(B, 2), A)).toBe(false);
+		expect(globalThis.fetch).not.toHaveBeenCalled();
+	});
+
+	it('cannot take back a removal once online', async () => {
+		await editPlaylist(STATE.playlistId, { kind: 'remove', entryId: B });
+		onlineManager.setOnline(true);
+		expect(unqueueRemove(STATE.playlistId, entry(B, 2), A)).toBe(false);
+		expect(useOutbox.getState().ops).toHaveLength(1);
 	});
 
 	it('keeps the rest of the queue while the server stays unreachable', async () => {

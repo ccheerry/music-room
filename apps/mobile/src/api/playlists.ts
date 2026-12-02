@@ -2,6 +2,7 @@ import {
 	type CreatePlaylistBody,
 	MemberList,
 	PlaylistDetail,
+	type PlaylistEntry,
 	PlaylistList,
 	type PlaylistScope,
 	PlaylistState,
@@ -15,7 +16,7 @@ import { request } from '@/api/client';
 import { ApiError } from '@/api/errors';
 import { queryClient } from '@/api/query-client';
 import { newOpId, type QueuedOp, useOutbox } from '@/features/offline/outbox';
-import { applyOp, type PlaylistOp } from '@/features/playlists/apply-op';
+import { applyOp, type PlaylistOp, reinsert } from '@/features/playlists/apply-op';
 import { patchState } from '@/realtime/patch-state';
 
 export const playlistKeys = {
@@ -103,8 +104,9 @@ function queue(item: QueuedOp): EditResult {
 }
 
 // Optimistic edit: shown at once, replaced by the server answer, rolled back on failure.
-// A 409 STALE brings the current order, which replaces the cache. Offline, or when no answer
-// came back, the edit waits in the outbox and keeps its optimistic place.
+// A 409 STALE brings the current order, which replaces the cache unless a newer broadcast
+// already did. Offline, or when no answer came back, the edit waits in the outbox and keeps
+// its optimistic place. Every call is a new operation with its own idempotency key.
 export async function editPlaylist(id: string, op: PlaylistOp): Promise<EditResult> {
 	const key = playlistKeys.entries(id);
 	await queryClient.cancelQueries({ queryKey: key });
@@ -120,7 +122,10 @@ export async function editPlaylist(id: string, op: PlaylistOp): Promise<EditResu
 		if (!(err instanceof ApiError)) return queue(item);
 		const stale = err.status === 409 ? StaleResponse.safeParse(err.body) : null;
 		if (stale?.success) {
-			queryClient.setQueryData(key, stale.data.state);
+			// Same version as the optimistic guess still replaces it: the guess was wrong.
+			const now = queryClient.getQueryData<PlaylistState>(key);
+			if (!now || stale.data.state.version >= now.version)
+				queryClient.setQueryData(key, stale.data.state);
 			return 'stale';
 		}
 		// Only roll back if nothing newer arrived meanwhile.
@@ -135,19 +140,25 @@ export async function editPlaylist(id: string, op: PlaylistOp): Promise<EditResu
 const retryLater = (err: unknown) =>
 	!(err instanceof ApiError) || err.status >= 500 || err.status === 429;
 
+// Queued edit being sent by the replay: it can no longer be taken back.
+let sending: string | null = null;
+
 async function replay(): Promise<void> {
-	const outbox = useOutbox.getState();
 	const touched = new Set<string>();
 	let failed = 0;
-	for (const item of outbox.ops) {
+	// Reads the queue live: an edit queued during the replay is sent in the same pass.
+	for (let item = nextOp(); item; item = nextOp()) {
 		if (!onlineManager.isOnline()) break;
+		sending = item.opId;
 		try {
 			const state = await send(item.playlistId, item.op, item.opId);
 			patchState(queryClient, playlistKeys.entries(item.playlistId), state);
 		} catch (err) {
 			if (retryLater(err)) break;
-			// Refused (entry removed meanwhile, rights lost…): dropped, the user is told.
+			// Refused (entry removed meanwhile, rights lost, key reused…): dropped, the user is told.
 			failed++;
+		} finally {
+			sending = null;
 		}
 		touched.add(item.playlistId);
 		useOutbox.getState().remove(item.opId);
@@ -158,6 +169,25 @@ async function replay(): Promise<void> {
 			queryClient.invalidateQueries({ queryKey: playlistKeys.entries(id) }),
 		),
 	);
+}
+
+const nextOp = (): QueuedOp | undefined => useOutbox.getState().ops[0];
+
+// Takes back a removal still waiting offline: the entry comes back as it was (same id, same
+// "added by") and nothing is sent. False once it may have reached the server.
+export function unqueueRemove(id: string, entry: PlaylistEntry, afterId: string | null): boolean {
+	if (onlineManager.isOnline()) return false;
+	const item = useOutbox
+		.getState()
+		.ops.find(
+			(o) => o.playlistId === id && o.op.kind === 'remove' && o.op.entryId === entry.id,
+		);
+	if (!item || item.opId === sending) return false;
+	useOutbox.getState().remove(item.opId);
+	const key = playlistKeys.entries(id);
+	const state = queryClient.getQueryData<PlaylistState>(key);
+	if (state) queryClient.setQueryData(key, reinsert(state, entry, afterId));
+	return true;
 }
 
 // Sends the queued edits in order, one at a time; a second call joins the running one.

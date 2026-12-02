@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import type { z } from 'zod';
 
 import { ApiError, toApiError } from '@/api/errors';
+import { queryClient } from '@/api/query-client';
 import { useSession } from '@/stores/session';
 import { useSettings } from '@/stores/settings';
 
@@ -56,16 +57,25 @@ type ApiRequest = {
 	auth?: boolean;
 };
 
-const send = (path: string, { method = 'GET', body, headers }: ApiRequest, token?: string | null) =>
-	apiFetch(path, {
-		method,
-		body: body === undefined ? undefined : JSON.stringify(body),
-		headers: {
-			...headers,
-			...(body !== undefined && { 'Content-Type': 'application/json' }),
-			...(token && { Authorization: `Bearer ${token}` }),
+const send = (
+	path: string,
+	{ method = 'GET', body, headers }: ApiRequest,
+	token?: string | null,
+	baseUrl?: string,
+) =>
+	apiFetch(
+		path,
+		{
+			method,
+			body: body === undefined ? undefined : JSON.stringify(body),
+			headers: {
+				...headers,
+				...(body !== undefined && { 'Content-Type': 'application/json' }),
+				...(token && { Authorization: `Bearer ${token}` }),
+			},
 		},
-	});
+		baseUrl,
+	);
 
 const failed = (res: Response) => res.status >= 400;
 
@@ -103,4 +113,25 @@ export async function request<T = void>(
 	if (init.auth && res.status === 401) res = await send(path, init, await refreshOnce());
 	if (failed(res)) throw await toApiError(res);
 	return (schema ? schema.parse(await res.json()) : await res.json().catch(() => undefined)) as T;
+}
+
+// A session belongs to the server that opened it: on another address the refresh token (and
+// the next password) must not follow. Signs out first, revoking at the previous server.
+export async function switchServer(apiUrl: string): Promise<void> {
+	const previous = useSettings.getState().apiUrl;
+	if (apiUrl === previous) return;
+	const { status, refreshToken, signOut } = useSession.getState();
+	if (status === 'signedIn') {
+		await signOut();
+		queryClient.clear();
+		// Best effort, not awaited: the old server may be the unreachable one.
+		if (refreshToken)
+			void send(
+				'/auth/logout',
+				{ method: 'POST', body: { refreshToken } },
+				null,
+				previous,
+			).catch(() => undefined);
+	}
+	useSettings.getState().setApiUrl(apiUrl);
 }

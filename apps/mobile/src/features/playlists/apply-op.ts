@@ -17,6 +17,8 @@ const insertAfter = (
 	return [...entries.slice(0, index), entry, ...entries.slice(index)];
 };
 
+const isPending = (id: string) => id.startsWith('pending-');
+
 let pendingId = 0;
 
 // Optimistic version of an operation. The version is kept, so the server's answer
@@ -58,5 +60,30 @@ export function afterForDrop(
 	if (from === to) return undefined;
 	// Optimistic entries have no server id yet: anchor on the closest real entry above.
 	const above = entries.filter((_, i) => i !== from).slice(0, to);
-	return above.findLast((e) => !e.id.startsWith('pending-'))?.id ?? null;
+	return above.findLast((e) => !isPending(e.id))?.id ?? null;
+}
+
+// Real entries above a removed one, nearest last: where undoing the removal puts it back.
+export function anchorsAbove(entries: PlaylistEntry[], entryId: string): string[] {
+	const index = entries.findIndex((e) => e.id === entryId);
+	return entries
+		.slice(0, Math.max(index, 0))
+		.map((e) => e.id)
+		.filter((id) => !isPending(id));
+}
+
+// The closest of those still in the list; first place (null) when none is left.
+export function restoreAnchor(above: string[], entries: PlaylistEntry[]): string | null {
+	const present = new Set(entries.map((e) => e.id));
+	return above.findLast((id) => present.has(id)) ?? null;
+}
+
+// Puts a removed entry back as it was (same id, same "added by"), after `afterId`.
+export function reinsert(
+	state: PlaylistState,
+	entry: PlaylistEntry,
+	afterId: string | null,
+): PlaylistState {
+	if (state.entries.some((e) => e.id === entry.id)) return state;
+	return { ...state, entries: insertAfter(state.entries, entry, afterId) };
 }

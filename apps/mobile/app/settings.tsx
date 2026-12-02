@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 
-import { checkHealth, type HealthStatus } from '@/api/client';
+import { checkHealth, type HealthStatus, switchServer } from '@/api/client';
 import { Button } from '@/components/button';
 import { HealthBadge } from '@/components/health-badge';
 import { Screen } from '@/components/screen';
@@ -10,14 +10,16 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { beaconScanAvailable, useNearby } from '@/features/beacons/nearby';
 import { useTheme } from '@/hooks/use-theme';
-import { DEFAULT_API_URL, useSettings } from '@/stores/settings';
+import { useSession } from '@/stores/session';
+import { DEFAULT_API_URL, isExposedHttp, useSettings } from '@/stores/settings';
 
 const URL_PATTERN = /^https?:\/\/[^\s/]+(\/\S*)?$/i;
 
 const normalize = (url: string) => url.trim().replace(/\/+$/, '');
 
 export default function SettingsScreen() {
-	const { apiUrl, setApiUrl, resetApiUrl, nearbyEvents, setNearbyEvents } = useSettings();
+	const { apiUrl, nearbyEvents, setNearbyEvents } = useSettings();
+	const signedIn = useSession((s) => s.status === 'signedIn');
 	const problem = useNearby((s) => s.problem);
 	const theme = useTheme();
 	const [draft, setDraft] = useState(apiUrl);
@@ -32,17 +34,23 @@ export default function SettingsScreen() {
 		setHealth(await checkHealth(url));
 	};
 
-	const save = () => {
-		setApiUrl(url);
+	// Another server means another session: saving signs out.
+	const endsSession = (next: string) => next !== apiUrl && signedIn;
+	const signedOutNote = (next: string) => (endsSession(next) ? ', signed out' : '');
+
+	const save = async () => {
+		const note = signedOutNote(url);
+		await switchServer(url);
 		setDraft(url);
-		setMessage('Saved');
+		setMessage(`Saved${note}`);
 	};
 
-	const reset = () => {
-		resetApiUrl();
+	const reset = async () => {
+		const note = signedOutNote(DEFAULT_API_URL);
+		await switchServer(DEFAULT_API_URL);
 		setDraft(DEFAULT_API_URL);
 		setHealth(null);
-		setMessage('Back to the default address');
+		setMessage(`Back to the default address${note}`);
 	};
 
 	return (
@@ -64,6 +72,17 @@ export default function SettingsScreen() {
 			{!valid && (
 				<ThemedText type="small" themeColor="danger">
 					Enter an http:// or https:// address
+				</ThemedText>
+			)}
+			{valid && isExposedHttp(url) && (
+				<ThemedText type="small" themeColor="danger">
+					Not encrypted: your password and session would cross the internet readable. Use
+					https:// outside your local network.
+				</ThemedText>
+			)}
+			{valid && endsSession(url) && (
+				<ThemedText type="small" themeColor="textSecondary">
+					Saving a new address signs you out of this one.
 				</ThemedText>
 			)}
 			<View style={styles.row}>

@@ -41,8 +41,7 @@ export function ConnectionBanner({ syncedAt }: { syncedAt?: number }) {
 			>
 				<Icon name="sync" size={18} color={theme.warning} />
 				<ThemedText type="small" style={styles.text}>
-					{plural(failed, 'offline change')} could not be applied: the playlist changed
-					meanwhile. The list is up to date.
+					{plural(failed, 'offline change')} could not be applied. The list is up to date.
 				</ThemedText>
 				<Icon name="close" size={16} color={theme.textSecondary} />
 			</Pressable>
