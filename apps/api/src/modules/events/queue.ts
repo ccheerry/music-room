@@ -6,18 +6,22 @@ import {
 	PREVIEW_SEC,
 } from '@music-room/shared';
 import type { PrismaClient } from '../../db.js';
-import type { Prisma } from '../../generated/prisma/client.js';
 import { listFull, QUEUE_CAP } from '../../lib/limits.js';
 import { httpError } from '../../plugins/errors.js';
-import { isUniqueViolation } from '../auth/service.js';
 import type { CatalogService } from '../catalog/service.js';
-import { toTrack } from '../catalog/service.js';
+import { isStale } from '../catalog/service.js';
 import type { Realtime } from '../realtime/server.js';
-import { loadSkippable, loadVisible, voteRefusal } from './access.js';
+import {
+	eventNotFound,
+	loadSkippable,
+	loadViewer,
+	notFoundIfGone,
+	voteRefusalFor,
+} from './access.js';
+import { readState, topEntry } from './ranking.js';
 
 const BROADCAST_EVERY_MS = 200;
 const RETRY_MS = 1000;
-const summary = { select: { id: true, displayName: true } } as const;
 
 type QueueDeps = {
 	prisma: PrismaClient;
@@ -25,13 +29,12 @@ type QueueDeps = {
 	realtime: Realtime;
 	previewMs?: number;
 };
+type LiveCheck = { playedAt: Date | null } | undefined;
 
-// Queue rank: votes desc, then oldest suggestion first.
-export const QUEUE_ORDER: Prisma.EventTrackOrderByWithRelationInput[] = [
-	{ votes: { _count: 'desc' } },
-	{ createdAt: 'asc' },
-	{ id: 'asc' },
-];
+function assertLive(entry: LiveCheck): void {
+	if (!entry) throw httpError(404, 'NOT_FOUND', 'Track not in this event');
+	if (entry.playedAt) throw httpError(409, EventErrorCode.Stale, 'This track already played');
+}
 
 export function createEventQueue({
 	prisma,
@@ -45,60 +48,21 @@ export function createEventQueue({
 
 	// Ranked queue, never stored: votes desc, then oldest suggestion first.
 	async function state(eventId: string): Promise<EventState> {
-		const [event, queue] = await prisma.$transaction(
-			[
-				prisma.event.findUniqueOrThrow({ where: { id: eventId } }),
-				prisma.eventTrack.findMany({
-					where: { eventId, playedAt: null },
-					include: {
-						track: true,
-						suggestedBy: summary,
-						_count: { select: { votes: true } },
-					},
-					orderBy: QUEUE_ORDER,
-				}),
-			],
-			{ isolationLevel: 'RepeatableRead' },
-		);
-		const current = event.currentEntryId
-			? await prisma.eventTrack.findUnique({
-					where: { id: event.currentEntryId },
-					include: { track: true },
-				})
-			: null;
-		return {
-			eventId,
-			version: event.version,
-			current:
-				current && event.currentStartedAt
-					? {
-							entryId: current.id,
-							track: toTrack(current.track),
-							startedAt: event.currentStartedAt.toISOString(),
-						}
-					: null,
-			queue: queue.map((e) => ({
-				id: e.id,
-				track: toTrack(e.track),
-				votes: e._count.votes,
-				suggestedBy: e.suggestedBy,
-			})),
-		};
+		const { version, current, queue } = await readState(prisma, eventId, null);
+		return { eventId, version, current, queue };
 	}
 
-	async function stateFor(userId: string, eventId: string): Promise<EventStateForUser> {
-		const [shared, votes] = await Promise.all([
-			state(eventId),
-			prisma.vote.findMany({
-				where: { userId, entry: { eventId, playedAt: null } },
-				select: { eventTrackId: true },
-			}),
-		]);
-		return { ...shared, myVotes: votes.map((v) => v.eventTrackId) };
+	const stateFor = (userId: string, eventId: string): Promise<EventStateForUser> =>
+		readState(prisma, eventId, userId);
+
+	// Send times only matter inside one window; older ones are dropped.
+	function prune(now: number): void {
+		for (const [id, at] of lastSent) if (now - at >= BROADCAST_EVERY_MS) lastSent.delete(id);
 	}
 
 	// At most one broadcast per event every 200 ms; the last change is always sent.
 	function broadcast(eventId: string): void {
+		prune(Date.now());
 		if (pending.has(eventId)) return;
 		const wait = Math.max(0, (lastSent.get(eventId) ?? 0) + BROADCAST_EVERY_MS - Date.now());
 		pending.set(
@@ -114,9 +78,6 @@ export function createEventQueue({
 			}, wait),
 		);
 	}
-
-	const bump = (eventId: string) =>
-		prisma.event.update({ where: { id: eventId }, data: { version: { increment: 1 } } });
 
 	// "Started" time that makes the timer fire again in RETRY_MS.
 	const retryAt = () => new Date(Date.now() + RETRY_MS - previewMs);
@@ -134,6 +95,15 @@ export function createEventQueue({
 		);
 	}
 
+	// The stored preview link may have expired while the track waited: fetched again after
+	// the broadcast, then sent once more. A failure keeps the old link.
+	function refreshPreview(eventId: string, trackId: bigint): void {
+		catalog
+			.getTrack(Number(trackId))
+			.then(() => broadcast(eventId))
+			.catch(() => undefined);
+	}
+
 	// Moves to the top of the queue, only if `expected` is still playing (optimistic lock).
 	async function advance(eventId: string, expected: string | null): Promise<boolean> {
 		const now = new Date();
@@ -145,42 +115,92 @@ export function createEventQueue({
 				data: { version: { increment: 1 } },
 			});
 			if (count === 0) return undefined;
-			const top = await tx.eventTrack.findFirst({
-				where: { eventId, playedAt: null },
-				orderBy: QUEUE_ORDER,
-				select: { id: true, trackId: true },
-			});
+			const top = await topEntry(tx, eventId);
 			await tx.event.update({
 				where: { id: eventId },
 				data: { currentEntryId: top?.id ?? null, currentStartedAt: top ? now : null },
 			});
 			if (top) await tx.eventTrack.update({ where: { id: top.id }, data: { playedAt: now } });
-			return top ?? null;
+			return top;
 		});
 		if (next === undefined) return false;
 		if (next) {
 			schedule(eventId, next.id, now);
-			// The stored preview link may have expired while the track waited in the queue.
-			await catalog.getTrack(Number(next.trackId)).catch(() => undefined);
+			if (isStale(next.updatedAt)) refreshPreview(eventId, next.trackId);
 		} else clearTimeout(timers.get(eventId));
 		broadcast(eventId);
 		return true;
 	}
 
-	async function assertCanVote(userId: string, eventId: string, coords?: Coords) {
-		const event = await loadVisible(prisma, eventId, userId);
-		const refusal = await voteRefusal(prisma, event, userId, coords);
+	// Visibility, then license, from one read; also returns the entry when one is named.
+	async function assertCanVote(
+		userId: string,
+		eventId: string,
+		coords?: Coords,
+		entryId?: string,
+	) {
+		const viewer = await loadViewer(prisma, eventId, userId, entryId);
+		const refusal = voteRefusalFor(viewer.event, userId, viewer.invited, coords);
 		if (refusal) throw httpError(403, refusal.code, refusal.message);
-		return event;
+		return viewer;
 	}
 
-	const addVote = async (entryId: string, userId: string) =>
-		(
-			await prisma.vote.createMany({
-				data: [{ eventTrackId: entryId, userId }],
+	// Vote and version bump in one statement: both happen or neither does.
+	async function castVote(eventId: string, entryId: string, userId: string) {
+		const rows = await prisma.$queryRaw<unknown[]>`
+			WITH cast_vote AS (
+				INSERT INTO "Vote" ("eventTrackId", "userId")
+				SELECT et.id, ${userId}::uuid FROM "EventTrack" et
+				WHERE et.id = ${entryId}::uuid AND et."eventId" = ${eventId}::uuid
+					AND et."playedAt" IS NULL
+				ON CONFLICT DO NOTHING
+				RETURNING 1
+			)
+			UPDATE "Event" SET version = version + 1
+			WHERE id = ${eventId}::uuid AND EXISTS (SELECT 1 FROM cast_vote)
+			RETURNING version`;
+		return rows.length > 0;
+	}
+
+	async function dropVote(eventId: string, entryId: string, userId: string) {
+		const rows = await prisma.$queryRaw<unknown[]>`
+			WITH dropped AS (
+				DELETE FROM "Vote"
+				WHERE "eventTrackId" = ${entryId}::uuid AND "userId" = ${userId}::uuid
+				RETURNING 1
+			)
+			UPDATE "Event" SET version = version + 1
+			WHERE id = ${eventId}::uuid AND EXISTS (SELECT 1 FROM dropped)
+			RETURNING version`;
+		return rows.length > 0;
+	}
+
+	// Serialised per event by the row lock, so the cap holds under concurrent suggestions.
+	// A track already waiting only gets the vote, so it is never refused.
+	async function enqueue(userId: string, eventId: string, trackId: number): Promise<void> {
+		await prisma.$transaction(async (tx) => {
+			const locked = await tx.$queryRaw<unknown[]>`
+				SELECT 1 FROM "Event" WHERE id = ${eventId}::uuid FOR UPDATE`;
+			if (locked.length === 0) throw eventNotFound();
+			let entry = await tx.eventTrack.findFirst({
+				where: { eventId, trackId, playedAt: null },
+				select: { id: true },
+			});
+			if (!entry) {
+				const waiting = await tx.eventTrack.count({ where: { eventId, playedAt: null } });
+				if (waiting >= QUEUE_CAP) throw listFull('The queue', QUEUE_CAP);
+				entry = await tx.eventTrack.create({
+					data: { eventId, trackId, suggestedById: userId },
+					select: { id: true },
+				});
+			}
+			await tx.vote.createMany({
+				data: [{ eventTrackId: entry.id, userId }],
 				skipDuplicates: true,
-			})
-		).count > 0;
+			});
+			await tx.event.update({ where: { id: eventId }, data: { version: { increment: 1 } } });
+		});
+	}
 
 	// A suggestion counts as the suggester's vote; an already queued track just gets the vote.
 	async function suggest(userId: string, eventId: string, deezerId: number, coords?: Coords) {
@@ -189,65 +209,26 @@ export function createEventQueue({
 		if (!track.previewUrl) {
 			throw httpError(422, EventErrorCode.NoPreview, 'This track has no preview to play');
 		}
-		// A track already waiting only gets a vote, so it is never refused here.
-		const waiting = await prisma.eventTrack.findMany({
-			where: { eventId, playedAt: null },
-			select: { trackId: true },
-		});
-		if (waiting.length >= QUEUE_CAP && !waiting.some((e) => Number(e.trackId) === track.id)) {
-			throw listFull('The queue', QUEUE_CAP);
-		}
-		let entry = null;
-		for (let attempt = 0; !entry && attempt < 3; attempt++) {
-			try {
-				entry = await prisma.eventTrack.create({
-					data: { eventId, trackId: track.id, suggestedById: userId },
-				});
-			} catch (err) {
-				if (!isUniqueViolation(err)) throw err;
-				entry = await prisma.eventTrack.findFirst({
-					where: { eventId, trackId: track.id, playedAt: null },
-				});
-			}
-		}
-		if (!entry) throw httpError(409, EventErrorCode.Stale, 'Try again');
-		await addVote(entry.id, userId);
-		await bump(eventId);
+		await enqueue(userId, eventId, track.id).catch(notFoundIfGone);
 		// No-op while something plays; asked again here since the event may have gone idle.
 		await advance(eventId, null);
 		broadcast(eventId);
 		return stateFor(userId, eventId);
 	}
 
-	async function liveEntry(eventId: string, entryId: string) {
-		const entry = await prisma.eventTrack.findUnique({ where: { id: entryId } });
-		if (!entry || entry.eventId !== eventId)
-			throw httpError(404, 'NOT_FOUND', 'Track not in this event');
-		if (entry.playedAt) throw httpError(409, EventErrorCode.Stale, 'This track already played');
-		return entry;
-	}
-
 	// Idempotent: the primary key turns a double vote into a no-op.
 	async function vote(userId: string, eventId: string, entryId: string, coords?: Coords) {
-		await assertCanVote(userId, eventId, coords);
-		await liveEntry(eventId, entryId);
-		if (await addVote(entryId, userId)) {
-			await bump(eventId);
-			broadcast(eventId);
-		}
+		const { entry } = await assertCanVote(userId, eventId, coords, entryId);
+		assertLive(entry);
+		if (await castVote(eventId, entryId, userId).catch(notFoundIfGone)) broadcast(eventId);
 		return stateFor(userId, eventId);
 	}
 
+	// Seeing the event is enough: a vote can always be taken back.
 	async function unvote(userId: string, eventId: string, entryId: string) {
-		await loadVisible(prisma, eventId, userId);
-		await liveEntry(eventId, entryId);
-		const { count } = await prisma.vote.deleteMany({
-			where: { eventTrackId: entryId, userId },
-		});
-		if (count > 0) {
-			await bump(eventId);
-			broadcast(eventId);
-		}
+		const { entry } = await loadViewer(prisma, eventId, userId, entryId);
+		assertLive(entry);
+		if (await dropVote(eventId, entryId, userId)) broadcast(eventId);
 		return stateFor(userId, eventId);
 	}
 
@@ -280,9 +261,26 @@ export function createEventQueue({
 		for (const timer of [...timers.values(), ...pending.values()]) clearTimeout(timer);
 		timers.clear();
 		pending.clear();
+		lastSent.clear();
 	}
 
-	return { state, stateFor, suggest, vote, unvote, next, advance, resume, forget, stop };
+	// Events whose last broadcast is still inside the throttle window.
+	const throttled = () => lastSent.size;
+
+	return {
+		state,
+		stateFor,
+		broadcast,
+		suggest,
+		vote,
+		unvote,
+		next,
+		advance,
+		resume,
+		forget,
+		stop,
+		throttled,
+	};
 }
 
 export type EventQueue = ReturnType<typeof createEventQueue>;

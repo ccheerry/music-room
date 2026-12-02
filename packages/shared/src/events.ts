@@ -19,7 +19,7 @@ export const VoteZone = Coords.extend({
 	radiusM: z.number().int().min(10).max(50000),
 	startsAt: z.iso.datetime(),
 	endsAt: z.iso.datetime(),
-}).refine((w) => w.startsAt < w.endsAt, {
+}).refine((w) => Date.parse(w.startsAt) < Date.parse(w.endsAt), {
 	message: 'The end must be after the start',
 	path: ['endsAt'],
 });

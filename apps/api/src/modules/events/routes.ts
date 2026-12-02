@@ -113,7 +113,7 @@ export const eventsRoutes =
 				schema: {
 					summary: 'Update an event (owner)',
 					description:
-						'Making a public event private removes from its live room whoever can no longer see it. Switching to the LOCATION license needs Premium (403 PREMIUM_REQUIRED). 409 BEACON_TAKEN when another event uses the beacon.',
+						'Making a public event private removes from its live room whoever can no longer see it. Making it private or invite-only withdraws the votes of whoever may no longer vote. Switching to the LOCATION license needs Premium (403 PREMIUM_REQUIRED). 409 BEACON_TAKEN when another event uses the beacon.',
 					tags,
 					security,
 					params: EventIdParams,
@@ -185,7 +185,8 @@ export const eventsRoutes =
 			{
 				schema: {
 					summary: 'Withdraw an invitation (owner)',
-					description: 'On a private event the user also leaves its live room at once.',
+					description:
+						'On a private event the user also leaves its live room at once. When the event is private or invite-only, their votes on waiting tracks are withdrawn; tracks they suggested stay.',
 					tags,
 					security,
 					params: InviteeParams,

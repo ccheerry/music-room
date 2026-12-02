@@ -7,6 +7,16 @@ import type { DeezerClient } from './deezer.js';
 const MINUTE = 60 * 1000;
 // Deezer preview URLs are signed for 15 minutes; refresh stored ones older than this.
 const PREVIEW_MAX_AGE_MS = 10 * MINUTE;
+// Deezer may answer a track with an alternative id; remembered to find the stored row again.
+const ALIASES = 5000;
+
+export const isStale = (updatedAt: Date) => Date.now() - updatedAt.getTime() >= PREVIEW_MAX_AGE_MS;
+
+// Catalog down or over its quota: a stored snapshot is better than no track.
+const isOutage = (err: unknown) =>
+	typeof err === 'object' &&
+	err !== null &&
+	[502, 503].includes((err as { statusCode?: number }).statusCode ?? 0);
 
 export const toTrack = (row: TrackRow): Track => ({
 	// Stored as bigint; Deezer ids stay far below 2^53, so a number is exact.
@@ -51,17 +61,37 @@ export function createCatalogService({
 		return call;
 	}
 
+	const aliases = createLru<number>(ALIASES, 24 * 60 * MINUTE);
+	// Requests for one track arriving together share one call to Deezer.
+	const fetching = new Map<number, Promise<Track>>();
+
+	async function refresh(deezerId: number, stored: TrackRow | null): Promise<Track> {
+		try {
+			const { id, ...data } = await deezer.track(deezerId);
+			if (id !== deezerId) aliases.set(String(deezerId), id);
+			const saved = await prisma.track.upsert({
+				where: { deezerId: id },
+				create: { deezerId: id, ...data },
+				update: data,
+			});
+			return toTrack(saved);
+		} catch (err) {
+			if (stored && isOutage(err)) return toTrack(stored);
+			throw err;
+		}
+	}
+
 	// Stored snapshot of a track, fetched from Deezer when missing or stale.
 	async function getTrack(deezerId: number): Promise<Track> {
-		const row = await prisma.track.findUnique({ where: { deezerId } });
-		if (row && Date.now() - row.updatedAt.getTime() < PREVIEW_MAX_AGE_MS) return toTrack(row);
-		const { id, ...data } = await deezer.track(deezerId);
-		const saved = await prisma.track.upsert({
-			where: { deezerId: id },
-			create: { deezerId: id, ...data },
-			update: data,
-		});
-		return toTrack(saved);
+		const known = aliases.get(String(deezerId)) ?? deezerId;
+		const row = await prisma.track.findUnique({ where: { deezerId: known } });
+		if (row && !isStale(row.updatedAt)) return toTrack(row);
+		let call = fetching.get(deezerId);
+		if (!call) {
+			call = refresh(deezerId, row).finally(() => fetching.delete(deezerId));
+			fetching.set(deezerId, call);
+		}
+		return call;
 	}
 
 	async function genres(): Promise<Genre[]> {

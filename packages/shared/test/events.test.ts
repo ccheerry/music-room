@@ -31,6 +31,14 @@ describe('event schemas', () => {
 		const bad = { ...zone, endsAt: zone.startsAt, startsAt: zone.endsAt };
 		expect(UpdateEventBody.safeParse({ zone: bad }).success).toBe(false);
 	});
+
+	it('compares window bounds as instants, whatever their precision', () => {
+		const at = (startsAt: string, endsAt: string) =>
+			UpdateEventBody.safeParse({ zone: { ...zone, startsAt, endsAt } }).success;
+		expect(at('2026-11-13T20:00:00.500Z', '2026-11-13T20:00:00Z')).toBe(false);
+		expect(at('2026-11-13T20:00:00Z', '2026-11-13T20:00:00.500Z')).toBe(true);
+		expect(at('2026-11-13T20:00Z', '2026-11-13T20:00:00Z')).toBe(false);
+	});
 });
 
 describe('beacons', () => {

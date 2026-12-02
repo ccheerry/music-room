@@ -13,18 +13,26 @@ import {
 	CreateEventBody as CreateSchema,
 	EventErrorCode,
 } from '@music-room/shared';
-import type { PrismaClient } from '../../db.js';
+import type { Db, PrismaClient } from '../../db.js';
 import { LIST_CAP } from '../../lib/limits.js';
 import type { Event, Prisma } from '../../generated/prisma/client.js';
 import { httpError } from '../../plugins/errors.js';
 import { isUniqueViolation } from '../auth/service.js';
 import { requirePremium } from '../plans/access.js';
 import { toTrack } from '../catalog/service.js';
-import { canSkip, canView, isInvited, loadOwned, loadVisible, voteRefusal } from './access.js';
-import { QUEUE_ORDER } from './queue.js';
+import {
+	canSkip,
+	canView,
+	isInvited,
+	loadOwned,
+	loadVisible,
+	notFoundIfGone,
+	restrictedToInvited,
+	voteRefusal,
+} from './access.js';
+import { coversOf } from './ranking.js';
 
 const owner = { select: { id: true, displayName: true } } as const;
-const cover = { track: { select: { coverUrl: true } } } as const;
 type EventWithOwner = Event & { owner: UserSummary };
 
 const zoneOf = (e: Event): VoteZone | null =>
@@ -78,7 +86,23 @@ export type EventHooks = {
 	onAccessLost: (eventId: string, userId: string) => Promise<void>;
 	// After a public event became private: some of its viewers may no longer see it.
 	onRestricted: (eventId: string) => Promise<void>;
+	// After a change of the queue made outside the queue module (votes withdrawn).
+	onChanged?: (eventId: string) => void;
 };
+
+// Votes on waiting tracks of users who may no longer vote: everyone but the owner and the
+// invited (all of them when `userId` is given). Tracks they suggested stay in the queue: a
+// track is not a vote, it just keeps the votes others gave it.
+async function dropRefusedVotes(db: Db, event: Event, userId?: string): Promise<number> {
+	const { count } = await db.vote.deleteMany({
+		where: {
+			entry: { eventId: event.id, playedAt: null },
+			userId: userId ?? { not: event.ownerId },
+			user: { eventInvites: { none: { eventId: event.id } } },
+		},
+	});
+	return count;
+}
 
 export function createEventsService({
 	prisma,
@@ -117,29 +141,20 @@ export function createEventsService({
 			include: {
 				owner,
 				invites: { where: { userId }, select: { userId: true } },
-				entries: {
-					where: { playedAt: null },
-					orderBy: QUEUE_ORDER,
-					take: 1,
-					select: cover,
-				},
 			},
 			orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
 			skip: offset,
 			take: limit + 1,
 		});
 		const items = rows.slice(0, limit);
-		const playing = await prisma.eventTrack.findMany({
-			where: { id: { in: items.flatMap((e) => e.currentEntryId ?? []) } },
-			select: { id: true, ...cover },
-		});
-		const playingCover = new Map(playing.map((p) => [p.id, p.track.coverUrl]));
+		const covers = await coversOf(
+			prisma,
+			items.map((e) => e.id),
+		);
 		return {
 			items: items.map((e) => ({
 				...summary(e, userId, e.invites.length > 0),
-				coverUrl:
-					(e.currentEntryId && playingCover.get(e.currentEntryId)) ||
-					(e.entries[0]?.track.coverUrl ?? null),
+				coverUrl: covers.get(e.id) ?? null,
 			})),
 			hasMore: rows.length > limit,
 		};
@@ -233,17 +248,22 @@ export function createEventsService({
 		if (license === 'LOCATION' && event.voteLicense !== 'LOCATION') {
 			await requirePremium(prisma, userId, 'location');
 		}
-		await prisma.event
-			.update({
-				where: { id: eventId },
-				data: {
-					...rest,
-					...zoneColumns(zone),
-					...extraColumns({ genre, beacon }),
-					version: { increment: 1 },
-				},
+		const dropped = await prisma
+			.$transaction(async (tx) => {
+				const updated = await tx.event.update({
+					where: { id: eventId },
+					data: {
+						...rest,
+						...zoneColumns(zone),
+						...extraColumns({ genre, beacon }),
+						version: { increment: 1 },
+					},
+				});
+				const narrowed = restrictedToInvited(updated) && !restrictedToInvited(event);
+				return narrowed ? dropRefusedVotes(tx, updated) : 0;
 			})
 			.catch(beaconTaken);
+		if (dropped > 0) hooks.onChanged?.(eventId);
 		if (event.visibility === 'PUBLIC' && rest.visibility === 'PRIVATE') {
 			await hooks.onRestricted(eventId);
 		}
@@ -252,7 +272,7 @@ export function createEventsService({
 
 	async function remove(userId: string, eventId: string): Promise<void> {
 		await loadOwned(prisma, eventId, userId);
-		await prisma.event.delete({ where: { id: eventId } });
+		await prisma.event.delete({ where: { id: eventId } }).catch(notFoundIfGone);
 		hooks.onDeleted(eventId);
 	}
 
@@ -270,7 +290,20 @@ export function createEventsService({
 
 	async function uninvite(userId: string, eventId: string, inviteeId: string): Promise<void> {
 		const event = await loadOwned(prisma, eventId, userId);
-		await prisma.eventInvite.deleteMany({ where: { eventId, userId: inviteeId } });
+		// Invitation and the votes it allowed go together; the version moves only if votes did.
+		const dropped = await prisma.$transaction(async (tx) => {
+			await tx.eventInvite.deleteMany({ where: { eventId, userId: inviteeId } });
+			if (!restrictedToInvited(event) || inviteeId === event.ownerId) return 0;
+			const count = await dropRefusedVotes(tx, event, inviteeId);
+			if (count > 0) {
+				await tx.event.update({
+					where: { id: eventId },
+					data: { version: { increment: 1 } },
+				});
+			}
+			return count;
+		});
+		if (dropped > 0) hooks.onChanged?.(eventId);
 		if (event.visibility === 'PRIVATE') await hooks.onAccessLost(eventId, inviteeId);
 	}
 

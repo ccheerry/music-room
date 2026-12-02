@@ -206,3 +206,46 @@ describe('track snapshots under concurrency', () => {
 		expect(await t.prisma.track.count({ where: { deezerId: id } })).toBe(1);
 	});
 });
+
+describe('track snapshots from the service', () => {
+	const service = async (fetch: typeof globalThis.fetch) => {
+		const { createCatalogService } = await import('../src/modules/catalog/service.js');
+		return createCatalogService({ prisma: t.prisma, deezer: createDeezerClient({ fetch }) });
+	};
+	const randomId = () => 7_500_000 + Math.floor(Math.random() * 100_000);
+
+	it('asks Deezer once for a track requested many times at once', async () => {
+		const fetch = vi.fn(async (...args: Parameters<typeof globalThis.fetch>) => {
+			await new Promise((r) => setTimeout(r, 30));
+			return fakeDeezerFetch(...args);
+		});
+		const catalog = await service(fetch as typeof globalThis.fetch);
+		const id = randomId();
+		await Promise.all(Array.from({ length: 10 }, () => catalog.getTrack(id)));
+		expect(fetch).toHaveBeenCalledTimes(1);
+	});
+
+	it('serves the stored snapshot when Deezer is down', async () => {
+		const id = randomId();
+		await (await service(fakeDeezerFetch)).getTrack(id);
+		await t.prisma.track.update({
+			where: { deezerId: id },
+			data: { updatedAt: new Date(Date.now() - 11 * 60 * 1000) },
+		});
+		const down = await service(
+			(async () => new Response('x', { status: 500 })) as typeof fetch,
+		);
+		expect((await down.getTrack(id)).id).toBe(id);
+		await expect(down.getTrack(randomId())).rejects.toMatchObject({ statusCode: 502 });
+	});
+
+	it('finds a track Deezer answered under another id without asking again', async () => {
+		const asked = randomId();
+		const answered = asked + 1;
+		const fetch = vi.fn(async () => new Response(JSON.stringify(deezerTrack(answered))));
+		const catalog = await service(fetch as unknown as typeof globalThis.fetch);
+		expect((await catalog.getTrack(asked)).id).toBe(answered);
+		expect((await catalog.getTrack(asked)).id).toBe(answered);
+		expect(fetch).toHaveBeenCalledTimes(1);
+	});
+});

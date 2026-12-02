@@ -148,6 +148,109 @@ describe('management', () => {
 	});
 });
 
+// First suggestion plays at once; the second waits in the queue and can be voted for.
+async function queuedEntry(id: string) {
+	await suggest(owner, id);
+	return (await suggest(owner, id)).json().queue[0].id as string;
+}
+
+describe('votes: visibility × license × role', () => {
+	const cases = [
+		// visibility, license, role, vote, unvote
+		['PUBLIC', 'EVERYONE', 'stranger', 200, 200],
+		['PUBLIC', 'EVERYONE', 'invited', 200, 200],
+		['PUBLIC', 'INVITED', 'stranger', 403, 200],
+		['PUBLIC', 'INVITED', 'invited', 200, 200],
+		['PUBLIC', 'INVITED', 'owner', 200, 200],
+		['PRIVATE', 'EVERYONE', 'stranger', 404, 404],
+		['PRIVATE', 'EVERYONE', 'invited', 200, 200],
+		['PRIVATE', 'INVITED', 'stranger', 404, 404],
+		['PRIVATE', 'INVITED', 'invited', 200, 200],
+		['PRIVATE', 'INVITED', 'owner', 200, 200],
+	] as const;
+
+	it.each(cases)(
+		'%s / %s as %s: vote %i, unvote %i',
+		async (visibility, voteLicense, role, voteStatus, unvoteStatus) => {
+			const id = await createEvent({ visibility, voteLicense });
+			const entry = await queuedEntry(id);
+			const user = { owner, invited, stranger }[role];
+			const path = `/events/${id}/tracks/${entry}/vote`;
+			expect((await call(t, 'POST', path, user, {})).statusCode).toBe(voteStatus);
+			expect((await call(t, 'DELETE', path, user)).statusCode).toBe(unvoteStatus);
+		},
+	);
+});
+
+describe('losing the right to vote', () => {
+	const votesOf = (user: TestUser, id: string) =>
+		t.prisma.vote.count({ where: { userId: user.id, entry: { eventId: id } } });
+	const version = async (id: string) =>
+		(await t.prisma.event.findUniqueOrThrow({ where: { id } })).version;
+
+	it('withdrawing an invitation removes the waiting votes, keeps the tracks', async () => {
+		const id = await createEvent({ voteLicense: 'INVITED' });
+		const entry = await queuedEntry(id);
+		const mine = (await suggest(invited, id)).json().myVotes as string[];
+		await call(t, 'POST', `/events/${id}/tracks/${entry}/vote`, invited, {});
+		expect(await votesOf(invited, id)).toBe(2);
+		const before = await version(id);
+
+		const res = await call(t, 'DELETE', `/events/${id}/invites/${invited.id}`, owner);
+		expect(res.statusCode).toBe(204);
+		expect(await votesOf(invited, id)).toBe(0);
+		expect(await version(id)).toBeGreaterThan(before);
+		const queue = (await call(t, 'GET', `/events/${id}/state`, owner)).json().queue;
+		// The track it suggested stays, with no vote left.
+		expect(queue.find((e: { id: string }) => e.id === mine[0])).toMatchObject({ votes: 0 });
+	});
+
+	it('keeps the votes of an uninvited user who may still vote', async () => {
+		const id = await createEvent({});
+		await queuedEntry(id);
+		await suggest(invited, id);
+		const before = await version(id);
+		await call(t, 'DELETE', `/events/${id}/invites/${invited.id}`, owner);
+		expect(await votesOf(invited, id)).toBe(1);
+		expect(await version(id)).toBe(before);
+	});
+
+	it('narrowing the license or the visibility removes the votes now refused', async () => {
+		for (const patch of [{ voteLicense: 'INVITED' }, { visibility: 'PRIVATE' }]) {
+			const id = await createEvent({});
+			const entry = await queuedEntry(id);
+			for (const user of [invited, stranger]) {
+				await call(t, 'POST', `/events/${id}/tracks/${entry}/vote`, user, {});
+			}
+			const res = await call(t, 'PATCH', `/events/${id}`, owner, patch);
+			expect(res.statusCode).toBe(200);
+			expect(await votesOf(stranger, id)).toBe(0);
+			expect(await votesOf(invited, id)).toBe(1);
+			expect(await votesOf(owner, id)).toBeGreaterThan(0);
+		}
+	});
+});
+
+describe('owner-only routes as an invited user', () => {
+	it('refuses the invite list, withdrawing invitations and deleting', async () => {
+		const id = await createEvent({ visibility: 'PRIVATE' });
+		const [other] = (await createUsers(t, 1)) as [TestUser];
+		await call(t, 'POST', `/events/${id}/invites`, owner, { userId: other.id });
+		expect((await call(t, 'GET', `/events/${id}/invites`, invited)).statusCode).toBe(403);
+		expect(
+			(await call(t, 'DELETE', `/events/${id}/invites/${other.id}`, invited)).statusCode,
+		).toBe(403);
+		expect((await call(t, 'DELETE', `/events/${id}`, invited)).statusCode).toBe(403);
+		expect((await call(t, 'GET', `/events/${id}/invites`, stranger)).statusCode).toBe(404);
+		expect(
+			(await call(t, 'DELETE', `/events/${id}/invites/${other.id}`, stranger)).statusCode,
+		).toBe(404);
+		expect((await call(t, 'DELETE', `/events/${id}`, stranger)).statusCode).toBe(404);
+		expect((await call(t, 'GET', `/events/${id}/invites`, owner)).json()).toHaveLength(2);
+		expect((await call(t, 'GET', `/events/${id}`, owner)).statusCode).toBe(200);
+	});
+});
+
 describe('GET /events', () => {
 	it('lists by scope and never leaks private events', async () => {
 		const name = `Scope ${crypto.randomUUID().slice(0, 6)}`;

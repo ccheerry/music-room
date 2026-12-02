@@ -13,6 +13,9 @@ import {
 	type TestUser,
 } from './helpers.js';
 import { fakeDeezerFetch } from './fixtures/deezer.js';
+import { createEventQueue } from '../src/modules/events/queue.js';
+import type { CatalogService } from '../src/modules/catalog/service.js';
+import type { Realtime } from '../src/modules/realtime/server.js';
 
 const PREVIEW_MS = 400;
 let t: TestApp;
@@ -232,7 +235,7 @@ describe('playback', () => {
 		expect((await state()).current).toBeNull();
 	});
 
-	it('refreshes an old preview link when its track starts playing', async () => {
+	it('skips at once, then refreshes an old preview link in the background', async () => {
 		const { id, queue } = await eventWithQueue(1);
 		const deezerId = queue[0]!.track.id;
 		await t.prisma.track.update({
@@ -242,13 +245,22 @@ describe('playback', () => {
 				updatedAt: new Date(Date.now() - 11 * 60 * 1000),
 			},
 		});
+		const s = await connectSocket(url, owner);
+		sockets.push(s);
+		await emitAck(s, 'room:join', { kind: 'event', id });
+		const received: State[] = [];
+		s.on('event:state', (st: State) => received.push(st));
 		const playing = (await getState(owner, id)).current!.entryId;
+		beforeDeezer = () => new Promise((r) => setTimeout(r, 1000));
+		const started = Date.now();
 		const res = await call(t, 'POST', `/events/${id}/next`, owner, {
 			currentEntryId: playing,
 		});
-		expect(res.json().current.track.previewUrl).toBe(
-			`https://cdn.deezer.test/preview/${deezerId}.mp3`,
-		);
+		expect(res.statusCode).toBe(200);
+		expect(Date.now() - started).toBeLessThan(500);
+		await new Promise((r) => setTimeout(r, 1400));
+		const fresh = `https://cdn.deezer.test/preview/${deezerId}.mp3`;
+		expect((received.at(-1)!.current!.track as { previewUrl?: string }).previewUrl).toBe(fresh);
 	});
 
 	it('the owner and friends controlling one of their devices skip, nobody else', async () => {
@@ -349,5 +361,108 @@ describe('broadcast', () => {
 		await new Promise((r) => setTimeout(r, 400));
 		expect(received.guest).toBeGreaterThan(0);
 		expect(received.stranger).toBe(0);
+	});
+});
+
+describe('ranking reads', () => {
+	it('counts only the votes of the waiting tracks of this event', async () => {
+		const { id, queue } = await eventWithQueue(2);
+		const other = await eventWithQueue(2);
+		const voters = await createUsers(t, 3);
+		// Votes elsewhere: on the other event, and on this event's playing track.
+		await Promise.all(voters.map((v) => vote(v, other.id, other.queue[1]!.id)));
+		const playing = (await getState(owner, id)).current!.entryId;
+		await t.prisma.vote.createMany({
+			data: voters.map((v) => ({ eventTrackId: playing, userId: v.id })),
+		});
+		await vote(voters[0]!, id, queue[1]!.id);
+		const state = await getState(voters[0]!, id);
+		expect(state.queue.map((e) => [e.id, e.votes])).toEqual([
+			[queue[1]!.id, 2],
+			[queue[0]!.id, 1],
+		]);
+		expect(state.myVotes).toEqual([queue[1]!.id]);
+	});
+});
+
+describe('races', () => {
+	it('keeps the queue cap under concurrent suggestions', async () => {
+		const { id } = await eventWithQueue(0);
+		const filler = Array.from({ length: 199 }, (_, i) => 8_100_000 + i);
+		await t.prisma.track.createMany({
+			data: filler.map((deezerId) => ({
+				deezerId,
+				title: 'T',
+				artist: 'A',
+				album: 'B',
+				previewUrl: 'https://cdn.deezer.test/p.mp3',
+				durationSec: 30,
+			})),
+			skipDuplicates: true,
+		});
+		await t.prisma.eventTrack.createMany({
+			data: filler.map((trackId) => ({ eventId: id, trackId, suggestedById: owner.id })),
+		});
+		const users = await createUsers(t, 10);
+		const results = await Promise.all(
+			users.map((u, i) =>
+				call(t, 'POST', `/events/${id}/tracks`, u, { deezerId: 8_200_000 + i }),
+			),
+		);
+		expect(results.map((r) => r.statusCode).sort()).toEqual([
+			200,
+			...Array<number>(9).fill(422),
+		]);
+		expect(await t.prisma.eventTrack.count({ where: { eventId: id, playedAt: null } })).toBe(
+			200,
+		);
+	});
+
+	it('answers 404, never 500, to votes racing the deletion of the event', async () => {
+		const { id, queue } = await eventWithQueue(1);
+		const voters = await createUsers(t, 20);
+		const results = await Promise.all([
+			...voters.map((v) => vote(v, id, queue[0]!.id)),
+			...voters.map((v) => call(t, 'DELETE', `/events/${id}/tracks/${queue[0]!.id}/vote`, v)),
+			call(t, 'DELETE', `/events/${id}`, owner),
+		]);
+		expect(results.every((r) => [200, 204, 404].includes(r.statusCode))).toBe(true);
+	});
+
+	it('answers 404 to a suggestion whose event is deleted meanwhile', async () => {
+		const { id } = await eventWithQueue(1);
+		beforeDeezer = () => call(t, 'DELETE', `/events/${id}`, owner);
+		const res = await call(t, 'POST', `/events/${id}/tracks`, owner, { deezerId: nextTrack++ });
+		expect(res.statusCode).toBe(404);
+		expect(res.json().error.code).toBe('NOT_FOUND');
+	});
+
+	it('answers 404 to a vote on an entry deleted with its event', async () => {
+		const { id, queue } = await eventWithQueue(1);
+		await t.prisma.event.delete({ where: { id } });
+		expect((await vote(owner, id, queue[0]!.id)).statusCode).toBe(404);
+	});
+});
+
+describe('broadcast throttle', () => {
+	it('forgets the events it no longer throttles', async () => {
+		const sent: unknown[] = [];
+		const realtime = {
+			emitTo: (...args: unknown[]) => void sent.push(args),
+		} as unknown as Realtime;
+		const q = createEventQueue({
+			prisma: t.prisma,
+			catalog: {} as CatalogService,
+			realtime,
+		});
+		const ids = await Promise.all([newEvent(), newEvent(), newEvent()]);
+		ids.forEach((id) => q.broadcast(id));
+		await new Promise((r) => setTimeout(r, 450));
+		expect(sent).toHaveLength(3);
+		q.broadcast(ids[0]!);
+		q.forget(ids[0]!);
+		await new Promise((r) => setTimeout(r, 50));
+		expect(q.throttled()).toBe(0);
+		q.stop();
 	});
 });
