@@ -25,8 +25,8 @@ model User {
   devices       Device[]
   actionLogs    ActionLog[]
   socialLinks   SocialAccount[]
-  friendshipsA  Friendship[]   @relation("friendA")
-  friendshipsB  Friendship[]   @relation("friendB")
+  friendshipsA  Friendship[]     @relation("friendA")
+  friendshipsB  Friendship[]     @relation("friendB")
   events        Event[]
   eventInvites  EventInvite[]
   suggestions   EventTrack[]
@@ -159,7 +159,8 @@ model Friendship {
 
 // Snapshot of a Deezer track, keyed by its Deezer id.
 model Track {
-  deezerId    Int      @id
+  // Deezer ids already pass 2^31.
+  deezerId    BigInt   @id
   title       String
   artist      String
   album       String
@@ -230,7 +231,7 @@ model EventInvite {
 model EventTrack {
   id            String    @id @default(uuid()) @db.Uuid
   eventId       String    @db.Uuid
-  trackId       Int
+  trackId       BigInt
   suggestedById String    @db.Uuid
   createdAt     DateTime  @default(now())
   playedAt      DateTime?
@@ -293,7 +294,7 @@ model PlaylistMember {
 model PlaylistEntry {
   id         String   @id @default(uuid()) @db.Uuid
   playlistId String   @db.Uuid
-  trackId    Int
+  trackId    BigInt
   position   String
   addedById  String   @db.Uuid
   createdAt  DateTime @default(now())

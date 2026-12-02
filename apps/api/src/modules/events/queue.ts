@@ -161,7 +161,7 @@ export function createEventQueue({
 		if (next) {
 			schedule(eventId, next.id, now);
 			// The stored preview link may have expired while the track waited in the queue.
-			await catalog.getTrack(next.trackId).catch(() => undefined);
+			await catalog.getTrack(Number(next.trackId)).catch(() => undefined);
 		} else clearTimeout(timers.get(eventId));
 		broadcast(eventId);
 		return true;
@@ -194,7 +194,7 @@ export function createEventQueue({
 			where: { eventId, playedAt: null },
 			select: { trackId: true },
 		});
-		if (waiting.length >= QUEUE_CAP && !waiting.some((e) => e.trackId === track.id)) {
+		if (waiting.length >= QUEUE_CAP && !waiting.some((e) => Number(e.trackId) === track.id)) {
 			throw listFull('The queue', QUEUE_CAP);
 		}
 		let entry = null;

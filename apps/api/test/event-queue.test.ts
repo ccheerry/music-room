@@ -67,6 +67,12 @@ async function eventWithQueue(tracks: number) {
 }
 
 describe('suggestions and ranking', () => {
+	it('takes a track whose Deezer id is past 2^31', async () => {
+		const { id } = await eventWithQueue(0);
+		const state = await suggest(owner, id, 3_602_074_142);
+		expect(state.queue.map((e) => e.track.id)).toEqual([3_602_074_142]);
+	});
+
 	it('starts playing the first suggestion', async () => {
 		const id = await newEvent();
 		const state = await suggest(owner, id, 4242);

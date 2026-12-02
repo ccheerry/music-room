@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createDeezerClient } from '../src/modules/catalog/deezer.js';
 import { createLru } from '../src/lib/lru.js';
-import { deezerTrack, fakeDeezerFetch } from './fixtures/deezer.js';
+import { deezerTrack, fakeDeezerFetch, UNKNOWN_TRACK_ID } from './fixtures/deezer.js';
 import {
 	buildTestApp,
 	call,
@@ -52,6 +52,13 @@ describe('GET /tracks/:deezerId', () => {
 		});
 	});
 
+	it('takes ids past 2^31, as Deezer now has', async () => {
+		const id = 3_602_074_142;
+		const res = await call(t, 'GET', `/tracks/${id}`, user);
+		expect(res.statusCode).toBe(200);
+		expect(res.json().id).toBe(id);
+	});
+
 	it('asks Deezer again once the stored preview link is about to expire', async () => {
 		const id = 3200000 + Math.floor(Math.random() * 100000);
 		await call(t, 'GET', `/tracks/${id}`, user);
@@ -67,7 +74,7 @@ describe('GET /tracks/:deezerId', () => {
 	});
 
 	it('answers 404 for a track Deezer does not know', async () => {
-		const res = await call(t, 'GET', '/tracks/900000001', user);
+		const res = await call(t, 'GET', `/tracks/${UNKNOWN_TRACK_ID + 1}`, user);
 		expect(res.statusCode).toBe(404);
 		expect(res.json().error.code).toBe('TRACK_NOT_FOUND');
 	});

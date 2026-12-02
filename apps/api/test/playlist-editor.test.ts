@@ -60,6 +60,15 @@ const sortedUnique = (positions: string[]) =>
 	);
 
 describe('operations by id', () => {
+	it('adds a track whose Deezer id is past 2^31', async () => {
+		const { id } = await playlistWith(0);
+		const res = await call(t, 'POST', `/playlists/${id}/entries`, owner(), {
+			deezerId: 3_602_074_142,
+		});
+		expect(res.statusCode).toBe(200);
+		expect(order(await read(id))).toEqual([3_602_074_142]);
+	});
+
 	it('adds last by default, first with null, after a given entry otherwise', async () => {
 		const { id, state } = await playlistWith(2);
 		const [a, b] = state.entries as [State['entries'][0], State['entries'][0]];

@@ -9,7 +9,8 @@ const MINUTE = 60 * 1000;
 const PREVIEW_MAX_AGE_MS = 10 * MINUTE;
 
 export const toTrack = (row: TrackRow): Track => ({
-	id: row.deezerId,
+	// Stored as bigint; Deezer ids stay far below 2^53, so a number is exact.
+	id: Number(row.deezerId),
 	title: row.title,
 	artist: row.artist,
 	album: row.album,
