@@ -94,7 +94,7 @@ const Row = memo(function Row({
 			testID={`entry-${entry.id}`}
 			accessibilityActions={actions}
 			onAccessibilityAction={onAction}
-			style={ground}
+			style={[ground, index > 0 && { borderTopColor: theme.separator, borderTopWidth: 1 }]}
 		>
 			<TrackRow
 				track={entry.track}

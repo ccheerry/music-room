@@ -51,6 +51,8 @@ export function CatalogHeader({ code, name, meta, action }: CatalogHeaderProps) 
 
 // Maximum lines drawn: the shape reads, the list below carries the detail.
 const PULSE_LINES = 9;
+// Lines are measured against at least this many votes, so a tie of ones stays short, not a rule.
+const PULSE_FLOOR = 6;
 
 // One hairline per value, its length the value against the largest; the highlighted line is
 // doubled. Decorative: the numbers are read in the list under it.
@@ -58,7 +60,7 @@ export function Pulse({ values, highlight }: { values: number[]; highlight?: num
 	const theme = useTheme();
 	const shown = values.slice(0, PULSE_LINES);
 	if (shown.length === 0) return null;
-	const max = Math.max(1, ...shown);
+	const max = Math.max(PULSE_FLOOR, ...shown);
 	return (
 		<View
 			accessibilityElementsHidden

@@ -83,7 +83,10 @@ const QueueRow = memo(function QueueRow({ entry, rank, voted, canVote, onVote }:
 	};
 
 	return (
-		<Animated.View layout={LinearTransition}>
+		<Animated.View
+			layout={LinearTransition}
+			style={rank > 1 && { borderTopColor: theme.separator, borderTopWidth: 1 }}
+		>
 			<TrackRow
 				bare
 				track={entry.track}
@@ -100,7 +103,7 @@ const QueueRow = memo(function QueueRow({ entry, rank, voted, canVote, onVote }:
 			>
 				<ThemedText
 					type={leader ? 'headline' : 'default'}
-					themeColor={voted ? 'signal' : leader ? undefined : 'textSecondary'}
+					themeColor={leader ? undefined : 'textSecondary'}
 					accessibilityLabel={`${entry.votes} vote${entry.votes === 1 ? '' : 's'}`}
 					style={[styles.votes, tabular]}
 				>
