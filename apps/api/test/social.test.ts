@@ -5,7 +5,7 @@ import {
 	call,
 	closeTestApp,
 	createUser,
-	tokenFrom,
+	resetCodeFrom,
 	uniqueEmail,
 	type TestApp,
 	type TestUser,
@@ -135,12 +135,43 @@ describe('unlinking', () => {
 		await google(token(email));
 		await call(t, 'POST', '/auth/forgot-password', null, { email });
 		const reset = await call(t, 'POST', '/auth/reset-password', null, {
-			token: tokenFrom(t.mails, email, 'reset'),
+			email,
+			code: resetCodeFrom(t.mails, email),
 			password: 'newpass123',
 		});
 		expect(reset.statusCode).toBe(204);
 		const login = await call(t, 'POST', '/auth/login', null, { email, password: 'newpass123' });
 		expect(login.statusCode).toBe(200);
 		expect((await me(bearer(login.json().accessToken))).hasPassword).toBe(true);
+	});
+});
+
+describe('social sign-in limits', () => {
+	it('limits sign-in attempts per address, like the other guessable auth routes', async () => {
+		const limited = await buildTestApp({ env: { AUTH_RATE_LIMIT_MAX: '2' } });
+		try {
+			const attempts = async (route: string, body: object) => {
+				const codes = [];
+				for (let i = 0; i < 3; i++) {
+					codes.push((await call(limited, 'POST', route, null, body)).statusCode);
+				}
+				return codes;
+			};
+			expect(await attempts('/auth/google', { idToken: 'refused' })).toEqual([401, 401, 429]);
+			expect(await attempts('/auth/facebook', { accessToken: 'refused' })).toEqual([
+				401, 401, 429,
+			]);
+			const user = await createUser(limited);
+			const link = [];
+			for (let i = 0; i < 3; i++) {
+				link.push(
+					(await call(limited, 'POST', '/me/link/google', user, { idToken: 'refused' }))
+						.statusCode,
+				);
+			}
+			expect(link).toEqual([401, 401, 429]);
+		} finally {
+			await closeTestApp(limited);
+		}
 	});
 });

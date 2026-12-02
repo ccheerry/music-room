@@ -62,13 +62,11 @@ export function codeFrom(mails: Mail[], to: string): string {
 	return code;
 }
 
-export function tokenFrom(mails: Mail[], to: string, path: 'reset'): string {
-	const mail = [...mails]
-		.reverse()
-		.find((m) => m.to === to && m.text.includes(`musicroom://${path}`));
-	const token = mail?.text.match(/token=([\w-]+)/)?.[1];
-	if (!token) throw new Error(`no ${path} mail for ${to}`);
-	return token;
+export function resetCodeFrom(mails: Mail[], to: string): string {
+	const mail = [...mails].reverse().find((m) => m.to === to && m.subject.includes('Reset'));
+	const code = mail?.text.match(/\b(\d{6})\b/)?.[1];
+	if (!code) throw new Error(`no reset code mail for ${to}`);
+	return code;
 }
 
 // Fake provider tokens: "<providerId>|<email or empty>|<name>"; anything else is refused.

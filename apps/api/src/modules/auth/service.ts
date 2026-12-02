@@ -5,6 +5,7 @@ import {
 	AuthErrorCode,
 	type LoginBody,
 	type RegisterBody,
+	type ResetBody,
 	type TokenPair,
 	VERIFY_CODE_LENGTH,
 	type VerifyBody,
@@ -17,19 +18,19 @@ import { hashToken, randomToken } from '../../lib/tokens.js';
 import { httpError } from '../../plugins/errors.js';
 import { ACCESS_TTL_SEC, type AccessClaims, type Actor } from '../../plugins/auth.js';
 import type { ClientInfo } from '../../plugins/action-log.js';
-import { alreadyRegisteredMail, resetMail, verifyMail } from './mails.js';
+import { alreadyRegisteredMail, pendingSignUpMail, resetMail, verifyMail } from './mails.js';
 
 const HOUR_MS = 60 * 60 * 1000;
-const VERIFY_TTL_MS = HOUR_MS;
-// A code has 10^6 values: past this many wrong guesses it stops working.
+const CODE_TTL_MS = HOUR_MS;
+// A code has 10^6 values: past this many tries it stops working.
 const MAX_CODE_ATTEMPTS = 5;
-const RESET_TTL_MS = HOUR_MS;
 const REFRESH_TTL_MS = 30 * 24 * HOUR_MS;
 
 // Checked when the email is unknown, so both login paths cost one argon2 run.
 const DUMMY_HASH = await argon2.hash(randomToken());
 
-// Login backoff: after this many failures in a row an email is locked, twice longer each time.
+// Login backoff: after this many failures in a row from one address, the email is locked
+// for that address, twice longer each time.
 const FREE_FAILURES = 5;
 const FIRST_LOCK_MS = 30 * 1000;
 const MAX_LOCK_MS = 15 * 60 * 1000;
@@ -50,60 +51,72 @@ export type AuthDeps = {
 	log: FastifyBaseLogger;
 	signAccess: (claims: AccessClaims) => string;
 	linkBase: string;
+	// Closes the sockets in a room (but not those also in `except`).
+	endSockets?: (room: string, except?: string) => void;
 };
 
-export function createAuthService({ prisma, mailer, log, signAccess, linkBase }: AuthDeps) {
+// The session making the request; sid is missing from tokens issued before it existed.
+export type SessionActor = Actor & { sid?: string | null };
+
+type CodeKind = 'VERIFY' | 'RESET';
+
+export function createAuthService({
+	prisma,
+	mailer,
+	log,
+	signAccess,
+	linkBase,
+	endSockets = () => undefined,
+}: AuthDeps) {
 	// Not awaited: a lost mail can be resent, and the answer must take the same time
 	// whether or not the address has an account.
 	const send = (mail: Mail): void => {
 		mailer.send(mail).catch((err: unknown) => log.error({ err }, 'mail send failed'));
 	};
 
-	async function issueResetToken(userId: string): Promise<string> {
-		const token = randomToken();
-		await prisma.emailToken.create({
-			data: {
-				userId,
-				kind: 'RESET',
-				tokenHash: hashToken(token),
-				expiresAt: new Date(Date.now() + RESET_TTL_MS),
-			},
-		});
-		return token;
-	}
-
 	// Codes are short, so the hash is salted with the account: it only matches there.
 	const codeHash = (userId: string, code: string) => hashToken(`${userId}:${code}`);
 
-	// Only the latest code works: a new one replaces the earlier ones.
-	async function sendVerifyCode(userId: string, email: string): Promise<void> {
+	// Only the latest code of a kind works: a new one replaces the earlier ones.
+	async function issueCode(kind: CodeKind, userId: string): Promise<string> {
 		const code = String(randomInt(10 ** VERIFY_CODE_LENGTH)).padStart(VERIFY_CODE_LENGTH, '0');
 		await prisma.$transaction([
-			prisma.emailToken.deleteMany({ where: { userId, kind: 'VERIFY' } }),
+			prisma.emailToken.deleteMany({ where: { userId, kind } }),
 			prisma.emailToken.create({
 				data: {
 					userId,
-					kind: 'VERIFY',
+					kind,
 					tokenHash: codeHash(userId, code),
-					expiresAt: new Date(Date.now() + VERIFY_TTL_MS),
+					expiresAt: new Date(Date.now() + CODE_TTL_MS),
 				},
 			}),
 		]);
-		send(verifyMail(email, code));
+		return code;
 	}
 
-	// Single use: the conditional update makes two concurrent uses impossible.
-	async function consumeResetToken(token: string): Promise<string> {
-		const row = await prisma.emailToken.findUnique({ where: { tokenHash: hashToken(token) } });
-		if (!row || row.kind !== 'RESET' || row.usedAt || row.expiresAt < new Date()) {
-			throw invalidToken(400);
-		}
-		const { count } = await prisma.emailToken.updateMany({
-			where: { id: row.id, usedAt: null },
-			data: { usedAt: new Date() },
+	async function sendVerifyCode(userId: string, email: string): Promise<void> {
+		send(verifyMail(email, await issueCode('VERIFY', userId)));
+	}
+
+	// Unknown address, wrong, spent or expired code: one answer. Every try first spends an
+	// attempt in one conditional update, so parallel guesses cannot pass the limit; only
+	// then is the code compared, and the second update makes it single use.
+	async function consumeCode(kind: CodeKind, email: string, code: string): Promise<string> {
+		const user = await prisma.user.findUnique({ where: { email } });
+		if (!user) throw invalidToken(400);
+		const now = new Date();
+		const live = { userId: user.id, kind, usedAt: null };
+		const tried = await prisma.emailToken.updateMany({
+			where: { ...live, expiresAt: { gt: now }, attempts: { lt: MAX_CODE_ATTEMPTS } },
+			data: { attempts: { increment: 1 } },
 		});
-		if (count === 0) throw invalidToken(400);
-		return row.userId;
+		if (tried.count === 0) throw invalidToken(400);
+		const used = await prisma.emailToken.updateMany({
+			where: { ...live, expiresAt: { gt: now }, tokenHash: codeHash(user.id, code) },
+			data: { usedAt: now },
+		});
+		if (used.count === 0) throw invalidToken(400);
+		return user.id;
 	}
 
 	async function issueSession(
@@ -124,7 +137,7 @@ export function createAuthService({ prisma, mailer, log, signAccess, linkBase }:
 			},
 		});
 		const tokens = {
-			accessToken: signAccess({ sub: userId, deviceId }),
+			accessToken: signAccess({ sub: userId, deviceId, sid: familyId }),
 			refreshToken,
 			expiresIn: ACCESS_TTL_SEC,
 		};
@@ -142,14 +155,11 @@ export function createAuthService({ prisma, mailer, log, signAccess, linkBase }:
 		const passwordHash = await argon2.hash(password);
 		const existing = await prisma.user.findUnique({ where: { email } });
 		if (existing) {
-			if (existing.emailVerifiedAt) return send(alreadyRegisteredMail(email));
-			// Nobody proved this address yet: the latest sign-up replaces the earlier one, so
-			// whoever confirms the mail gets the password they chose themselves.
-			await prisma.user.update({
-				where: { id: existing.id },
-				data: { passwordHash, displayName },
-			});
-			return sendVerifyCode(existing.id, email);
+			// Never overwritten before the address is proved: the first sign-up keeps its
+			// password and code; a mailbox owner who did not choose it uses "Forgot password".
+			return send(
+				existing.emailVerifiedAt ? alreadyRegisteredMail(email) : pendingSignUpMail(email),
+			);
 		}
 		try {
 			const user = await prisma.user.create({ data: { email, passwordHash, displayName } });
@@ -165,41 +175,30 @@ export function createAuthService({ prisma, mailer, log, signAccess, linkBase }:
 		await sendVerifyCode(user.id, email);
 	}
 
-	// Unknown address, wrong, spent or expired code: one answer. Both updates are
-	// conditional, so parallel guesses cannot pass the attempt limit.
 	async function verifyEmail({ email, code }: VerifyBody): Promise<void> {
-		const user = await prisma.user.findUnique({ where: { email } });
-		if (!user) throw invalidToken(400);
-		const live = {
-			userId: user.id,
-			kind: 'VERIFY' as const,
-			usedAt: null,
-			expiresAt: { gt: new Date() },
-			attempts: { lt: MAX_CODE_ATTEMPTS },
-		};
-		const { count } = await prisma.emailToken.updateMany({
-			where: { ...live, tokenHash: codeHash(user.id, code) },
-			data: { usedAt: new Date() },
-		});
-		if (count === 0) {
-			await prisma.emailToken.updateMany({
-				where: live,
-				data: { attempts: { increment: 1 } },
-			});
-			throw invalidToken(400);
-		}
+		const userId = await consumeCode('VERIFY', email, code);
 		await prisma.user.updateMany({
-			where: { id: user.id, emailVerifiedAt: null },
+			where: { id: userId, emailVerifiedAt: null },
 			data: { emailVerifiedAt: new Date() },
 		});
 	}
 
 	// shortcut: per-instance memory, move to Redis when running several API instances.
-	const failures = createLru<{ count: number; lockedUntil: number }>(10_000, HOUR_MS);
+	type Failures = { count: number; lockedUntil: number; since: number };
+	const failures = createLru<Failures>(10_000, HOUR_MS);
+	// Email -> time of its last password reset: older failures no longer count.
+	const cleared = createLru<number>(10_000, HOUR_MS);
+	// Keyed by address too: failures from elsewhere cannot lock the owner out.
+	const failureKey = (email: string, ip: string) => `${email} ${ip}`;
+
+	function failuresOf(email: string, ip: string): Failures | undefined {
+		const entry = failures.get(failureKey(email, ip));
+		return entry && entry.since > (cleared.get(email) ?? 0) ? entry : undefined;
+	}
 
 	// Same behaviour for unknown emails, so a lock says nothing about an account existing.
-	function assertNotLocked(email: string): void {
-		const waitMs = (failures.get(email)?.lockedUntil ?? 0) - Date.now();
+	function assertNotLocked(email: string, ip: string): void {
+		const waitMs = (failuresOf(email, ip)?.lockedUntil ?? 0) - Date.now();
 		if (waitMs <= 0) return;
 		const seconds = Math.ceil(waitMs / 1000);
 		throw httpError(
@@ -211,24 +210,33 @@ export function createAuthService({ prisma, mailer, log, signAccess, linkBase }:
 		);
 	}
 
-	function recordFailure(email: string): void {
-		const count = (failures.get(email)?.count ?? 0) + 1;
+	function recordFailure(email: string, ip: string): void {
+		const previous = failuresOf(email, ip);
+		const count = (previous?.count ?? 0) + 1;
 		const lockMs =
 			count < FREE_FAILURES
 				? 0
 				: Math.min(FIRST_LOCK_MS * 2 ** (count - FREE_FAILURES), MAX_LOCK_MS);
-		failures.set(email, { count, lockedUntil: Date.now() + lockMs });
+		failures.set(failureKey(email, ip), {
+			count,
+			lockedUntil: Date.now() + lockMs,
+			since: previous?.since ?? Date.now(),
+		});
 	}
 
-	async function login({ email, password }: LoginBody, client: ClientInfo): Promise<Session> {
-		assertNotLocked(email);
+	async function login(
+		{ email, password }: LoginBody,
+		client: ClientInfo,
+		ip: string,
+	): Promise<Session> {
+		assertNotLocked(email, ip);
 		const user = await prisma.user.findUnique({ where: { email } });
 		const ok = await argon2.verify(user?.passwordHash ?? DUMMY_HASH, password);
 		if (!user?.passwordHash || !ok) {
-			recordFailure(email);
+			recordFailure(email, ip);
 			throw invalidCredentials();
 		}
-		failures.delete(email);
+		failures.delete(failureKey(email, ip));
 		if (!user.emailVerifiedAt) {
 			throw httpError(403, AuthErrorCode.EmailNotVerified, 'Confirm your email first');
 		}
@@ -279,19 +287,21 @@ export function createAuthService({ prisma, mailer, log, signAccess, linkBase }:
 		});
 		if (!row) return null;
 		await revokeFamily(row.familyId);
+		if (row.deviceId) endSockets(`device:${row.deviceId}`);
 		return { userId: row.userId, deviceId: row.deviceId };
 	}
 
 	async function forgotPassword(email: string): Promise<void> {
 		const user = await prisma.user.findUnique({ where: { email } });
 		if (!user) return;
-		send(resetMail(email, await issueResetToken(user.id), linkBase));
+		send(resetMail(email, await issueCode('RESET', user.id), linkBase));
 	}
 
-	// Proves ownership of the email, so it also marks it verified.
-	async function resetPassword(token: string, password: string): Promise<void> {
+	// Proves ownership of the email, so it also marks it verified. The code is checked
+	// before the password is hashed: a wrong guess costs no argon2 run.
+	async function resetPassword({ email, code, password }: ResetBody): Promise<void> {
+		const userId = await consumeCode('RESET', email, code);
 		const passwordHash = await argon2.hash(password);
-		const userId = await consumeResetToken(token);
 		const now = new Date();
 		const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
 		await prisma.$transaction([
@@ -303,14 +313,16 @@ export function createAuthService({ prisma, mailer, log, signAccess, linkBase }:
 				where: { userId, revokedAt: null },
 				data: { revokedAt: now },
 			}),
-			// Other reset links still in the mailbox stop working too.
 			prisma.emailToken.deleteMany({ where: { userId, kind: 'RESET' } }),
 		]);
+		cleared.set(email, Date.now());
+		endSockets(`user:${userId}`);
 	}
 
-	// Every other device is logged out; the one making the change keeps its session.
+	// Every other session is logged out; the one making the change keeps going. Without a
+	// session id (older token) the sessions of the calling device are kept.
 	async function changePassword(
-		{ userId, deviceId }: Actor,
+		{ userId, deviceId, sid }: SessionActor,
 		current: string,
 		next: string,
 	): Promise<void> {
@@ -318,16 +330,18 @@ export function createAuthService({ prisma, mailer, log, signAccess, linkBase }:
 		if (!user?.passwordHash || !(await argon2.verify(user.passwordHash, current))) {
 			throw httpError(403, AuthErrorCode.InvalidCredentials, 'Current password is wrong');
 		}
+		const others = sid ? { NOT: { familyId: sid } } : { NOT: { deviceId } };
 		await prisma.$transaction([
 			prisma.user.update({
 				where: { id: userId },
 				data: { passwordHash: await argon2.hash(next) },
 			}),
 			prisma.refreshToken.updateMany({
-				where: { userId, revokedAt: null, NOT: { deviceId } },
+				where: { userId, revokedAt: null, ...others },
 				data: { revokedAt: new Date() },
 			}),
 		]);
+		endSockets(`user:${userId}`, deviceId ? `device:${deviceId}` : undefined);
 	}
 
 	return {

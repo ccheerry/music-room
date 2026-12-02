@@ -6,6 +6,7 @@ import {
 	closeTestApp,
 	createUser,
 	PASSWORD,
+	resetCodeFrom,
 	type TestApp,
 	type TestUser,
 } from './helpers.js';
@@ -128,6 +129,53 @@ describe('login backoff', () => {
 		for (let i = 0; i < 5; i++)
 			expect((await attempt(email, 'whatever12')).statusCode).toBe(401);
 		expect((await attempt(email, 'whatever12')).statusCode).toBe(429);
+	});
+
+	it('locks the email only for the address that failed', async () => {
+		const user = await createUser(t);
+		const from = (remoteAddress: string, password: string) =>
+			t.app.inject({
+				method: 'POST',
+				url: '/api/v1/auth/login',
+				remoteAddress,
+				headers: CLIENT,
+				payload: { email: user.email, password },
+			});
+		for (let i = 0; i < 5; i++) await from('10.1.0.1', 'wrong-password1');
+		expect((await from('10.1.0.1', PASSWORD)).statusCode).toBe(429);
+		expect((await from('10.1.0.2', PASSWORD)).statusCode).toBe(200);
+	});
+
+	it('a password reset lifts the lock', async () => {
+		const user = await createUser(t);
+		for (let i = 0; i < 5; i++) await attempt(user.email, 'wrong-password1');
+		expect((await attempt(user.email, PASSWORD)).statusCode).toBe(429);
+		await call(t, 'POST', '/auth/forgot-password', null, { email: user.email });
+		const reset = await call(t, 'POST', '/auth/reset-password', null, {
+			email: user.email,
+			code: resetCodeFrom(t.mails, user.email),
+			password: 'newpass99',
+		});
+		expect(reset.statusCode).toBe(204);
+		expect((await attempt(user.email, 'newpass99')).statusCode).toBe(200);
+	});
+
+	it('limits reset attempts per address', async () => {
+		const limited = await buildTestApp({ env: { AUTH_RATE_LIMIT_MAX: '2' } });
+		try {
+			const codes = [];
+			for (let i = 0; i < 3; i++) {
+				const res = await call(limited, 'POST', '/auth/reset-password', null, {
+					email: 'nobody@test.local',
+					code: '123456',
+					password: 'newpass99',
+				});
+				codes.push(res.statusCode);
+			}
+			expect(codes).toEqual([400, 400, 429]);
+		} finally {
+			await closeTestApp(limited);
+		}
 	});
 
 	it('a successful login clears the count', async () => {

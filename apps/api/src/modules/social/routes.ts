@@ -12,8 +12,15 @@ import type { SocialService } from './service.js';
 
 const NoContent = z.null().describe('Done');
 const security = [{ bearerAuth: [] }];
-const signInErrors = { 400: ErrorBody, 401: ErrorBody, 409: ErrorBody, 503: ErrorBody };
-const linkErrors = { 400: ErrorBody, 401: ErrorBody, 409: ErrorBody, 503: ErrorBody };
+const tooMany = ErrorBody.describe('Too many attempts from this address');
+const signInErrors = {
+	400: ErrorBody,
+	401: ErrorBody,
+	409: ErrorBody,
+	429: tooMany,
+	503: ErrorBody,
+};
+const linkErrors = signInErrors;
 
 export const socialRoutes =
 	(social: SocialService): FastifyPluginAsyncZod =>
@@ -21,6 +28,7 @@ export const socialRoutes =
 		app.post(
 			'/auth/google',
 			{
+				config: app.authLimit,
 				schema: {
 					summary: 'Log in or sign up with a Google id token',
 					description:
@@ -40,6 +48,7 @@ export const socialRoutes =
 		app.post(
 			'/auth/facebook',
 			{
+				config: app.authLimit,
 				schema: {
 					summary: 'Log in or sign up with a Facebook access token',
 					description:
@@ -63,6 +72,7 @@ export const socialRoutes =
 		app.post(
 			'/me/link/google',
 			{
+				config: app.authLimit,
 				onRequest: app.authenticate,
 				schema: {
 					summary: 'Link a Google account to the current user',
@@ -83,6 +93,7 @@ export const socialRoutes =
 		app.post(
 			'/me/link/facebook',
 			{
+				config: app.authLimit,
 				onRequest: app.authenticate,
 				schema: {
 					summary: 'Link a Facebook account to the current user',

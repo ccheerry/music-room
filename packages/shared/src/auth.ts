@@ -48,7 +48,8 @@ export const VerifyCode = z
 export const VerifyBody = z.strictObject({ email: Email, code: VerifyCode });
 export type VerifyBody = z.infer<typeof VerifyBody>;
 
-export const ResetBody = z.strictObject({ token: Token, password: Password });
+// Reset works like verification: a 6-digit code mailed to the address, typed on any device.
+export const ResetBody = z.strictObject({ email: Email, code: VerifyCode, password: Password });
 export type ResetBody = z.infer<typeof ResetBody>;
 
 // Refresh and logout.

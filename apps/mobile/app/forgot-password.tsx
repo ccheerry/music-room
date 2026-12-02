@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { EmailBody } from '@music-room/shared';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 
@@ -11,18 +12,20 @@ import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 
 export default function ForgotPasswordScreen() {
-	const [message, setMessage] = useState<string | null>(null);
+	const [error, setError] = useState<string | null>(null);
 	const { control, handleSubmit, formState } = useForm({
 		resolver: zodResolver(EmailBody),
 		defaultValues: { email: '' },
 	});
 
 	const submit = handleSubmit(async (body) => {
+		setError(null);
 		try {
 			await forgotPassword(body);
-			setMessage('If an account uses this email, a reset link is on its way.');
+			// The code is typed on this screen, wherever the mail is read.
+			router.push({ pathname: '/reset', params: { email: body.email } });
 		} catch (err) {
-			setMessage(errorMessage(err));
+			setError(errorMessage(err));
 		}
 	});
 
@@ -35,8 +38,8 @@ export default function ForgotPasswordScreen() {
 				inputMode="email"
 				autoComplete="email"
 			/>
-			{message && <ThemedText themeColor="textSecondary">{message}</ThemedText>}
-			<Button label="Send reset link" onPress={submit} disabled={formState.isSubmitting} />
+			{error && <ThemedText themeColor="danger">{error}</ThemedText>}
+			<Button label="Send a code" onPress={submit} disabled={formState.isSubmitting} />
 		</Screen>
 	);
 }

@@ -1,10 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import argon2 from 'argon2';
 import type { TokenPair } from '@music-room/shared';
+import { createAuthService } from '../src/modules/auth/service.js';
+import type { Mail } from '../src/mail/mailer.js';
 import {
 	buildTestApp,
 	closeTestApp,
 	codeFrom,
-	tokenFrom,
+	resetCodeFrom,
 	uniqueEmail,
 	type TestApp,
 } from './helpers.js';
@@ -94,13 +97,18 @@ describe('register and verify', () => {
 		expect((await post('/auth/verify-email', { email, code: fresh })).statusCode).toBe(204);
 	});
 
-	it('parallel wrong attempts never get past the limit', async () => {
+	it('parallel guesses never get past the limit', async () => {
 		const email = await register();
 		const code = codeFrom(t.mails, email);
-		const wrong = Array.from({ length: 10 }, (_, i) => String(i).padStart(6, '0')).filter(
+		const wrong = Array.from({ length: 30 }, (_, i) => String(i).padStart(6, '0')).filter(
 			(c) => c !== code,
 		);
-		await Promise.all(wrong.map((c) => post('/auth/verify-email', { email, code: c })));
+		for (const c of wrong.slice(0, 4)) await post('/auth/verify-email', { email, code: c });
+		// One try left: only the first of this burst is checked, the right code comes last.
+		const burst = await Promise.all(
+			[...wrong.slice(4), code].map((c) => post('/auth/verify-email', { email, code: c })),
+		);
+		expect(burst.every((r) => r.statusCode === 400)).toBe(true);
 		expect((await post('/auth/verify-email', { email, code })).statusCode).toBe(400);
 	});
 
@@ -115,16 +123,15 @@ describe('register and verify', () => {
 		expect((await post('/auth/verify-email', { email, code: second })).statusCode).toBe(204);
 	});
 
-	it('a second sign-up for an unverified address replaces the first one', async () => {
-		const email = uniqueEmail();
-		await post('/auth/register', { email, password: 'intruder11', displayName: 'Mallory' });
-		const stale = codeFrom(t.mails, email);
-		await register(email);
+	it('a second sign-up for an unverified address changes nothing and sends no code', async () => {
+		const email = await register();
 		const code = codeFrom(t.mails, email);
+		const before = t.mails.length;
+		await post('/auth/register', { email, password: 'intruder11', displayName: 'Mallory' });
+		expect(t.mails.length).toBe(before + 1);
+		expect(t.mails.at(-1)?.to).toBe(email);
+		expect(t.mails.at(-1)?.text).not.toMatch(/\b\d{6}\b/);
 
-		if (stale !== code) {
-			expect((await post('/auth/verify-email', { email, code: stale })).statusCode).toBe(400);
-		}
 		expect((await post('/auth/verify-email', { email, code })).statusCode).toBe(204);
 		expect((await post('/auth/login', { email, password: 'intruder11' })).statusCode).toBe(401);
 		await login(email);
@@ -260,6 +267,9 @@ describe('refresh and logout', () => {
 });
 
 describe('passwords', () => {
+	const reset = (email: string, code: string, password = 'newpass99') =>
+		post('/auth/reset-password', { email, code, password });
+
 	it('forgot-password answers 204 and mails only existing accounts', async () => {
 		const before = t.mails.length;
 		expect((await post('/auth/forgot-password', { email: uniqueEmail() })).statusCode).toBe(
@@ -268,23 +278,64 @@ describe('passwords', () => {
 		expect(t.mails.length).toBe(before);
 	});
 
+	it('mails a 6-digit reset code, with a link that carries it', async () => {
+		const email = await registerVerified();
+		await post('/auth/forgot-password', { email });
+		const code = resetCodeFrom(t.mails, email);
+		expect(t.mails.at(-1)?.text).toContain(
+			`musicroom://reset?email=${encodeURIComponent(email)}&code=${code}`,
+		);
+	});
+
 	it('reset sets the new password and logs every session out', async () => {
 		const email = await registerVerified();
 		const session = await login(email);
 		await post('/auth/forgot-password', { email });
-		const token = tokenFrom(t.mails, email, 'reset');
+		const code = resetCodeFrom(t.mails, email);
 
-		expect(
-			(await post('/auth/reset-password', { token, password: 'newpass99' })).statusCode,
-		).toBe(204);
-		expect(
-			(await post('/auth/reset-password', { token, password: 'other999' })).statusCode,
-		).toBe(400);
+		expect((await reset(email, code)).statusCode).toBe(204);
+		const again = await reset(email, code, 'other999');
+		expect(again.statusCode).toBe(400);
+		expect(again.json().error.code).toBe('INVALID_TOKEN');
 		expect(
 			(await post('/auth/refresh', { refreshToken: session.refreshToken })).statusCode,
 		).toBe(401);
 		expect((await post('/auth/login', { email, password: PASSWORD })).statusCode).toBe(401);
 		await login(email, 'newpass99');
+	});
+
+	it('a reset code only counts for the address it was sent to', async () => {
+		const ana = await registerVerified();
+		const bob = await registerVerified();
+		await post('/auth/forgot-password', { email: ana });
+		expect((await reset(bob, resetCodeFrom(t.mails, ana))).statusCode).toBe(400);
+	});
+
+	it('answers an unknown address like a wrong code, without hashing the password', async () => {
+		const hash = vi.spyOn(argon2, 'hash');
+		try {
+			const res = await reset(uniqueEmail(), '123456');
+			expect(res.statusCode).toBe(400);
+			expect(res.json().error.code).toBe('INVALID_TOKEN');
+			expect(hash).not.toHaveBeenCalled();
+		} finally {
+			hash.mockRestore();
+		}
+	});
+
+	it('burns the reset code after 5 wrong attempts', async () => {
+		const email = await registerVerified();
+		await post('/auth/forgot-password', { email });
+		const code = resetCodeFrom(t.mails, email);
+		const wrong = code === '000000' ? '000001' : '000000';
+		for (let i = 0; i < 5; i++) expect((await reset(email, wrong)).statusCode).toBe(400);
+		expect((await reset(email, code)).statusCode).toBe(400);
+		await login(email);
+	});
+
+	it('a verification code does not reset the password', async () => {
+		const email = await register();
+		expect((await reset(email, codeFrom(t.mails, email))).statusCode).toBe(400);
 	});
 
 	it('changes the password only with the current one', async () => {
@@ -328,20 +379,80 @@ describe('passwords', () => {
 		expect((await refresh(here)).statusCode).toBe(200);
 	});
 
-	it('a used reset link kills the other reset links of the account', async () => {
+	it('a new reset code replaces the previous one', async () => {
 		const email = await registerVerified();
 		await post('/auth/forgot-password', { email });
-		const first = tokenFrom(t.mails, email, 'reset');
+		const first = resetCodeFrom(t.mails, email);
 		await post('/auth/forgot-password', { email });
-		const second = tokenFrom(t.mails, email, 'reset');
-		expect(
-			(await post('/auth/reset-password', { token: second, password: 'newpass99' }))
-				.statusCode,
-		).toBe(204);
-		expect(
-			(await post('/auth/reset-password', { token: first, password: 'other9999' }))
-				.statusCode,
-		).toBe(400);
+		const second = resetCodeFrom(t.mails, email);
+		if (first !== second) expect((await reset(email, first)).statusCode).toBe(400);
+		expect((await reset(email, second)).statusCode).toBe(204);
+	});
+});
+
+describe('sessions in the service', () => {
+	const ended: { room: string; except?: string }[] = [];
+	const service = () =>
+		createAuthService({
+			prisma: t.prisma,
+			mailer: { send: async (mail: Mail) => void t.mails.push(mail) },
+			log: t.app.log,
+			signAccess: (claims) => t.app.jwt.sign(claims),
+			linkBase: 'musicroom://',
+			endSockets: (room, except) => void ended.push({ room, except }),
+		});
+	const client = { platform: 'ios', device: 'iPhone 15', appVersion: '1.0.0' };
+	const sid = (tokens: TokenPair) => t.app.jwt.decode<{ sid?: string }>(tokens.accessToken)?.sid;
+
+	it('puts the session id in the access token, kept across refreshes', async () => {
+		const tokens = await login(await registerVerified());
+		const first = sid(tokens);
+		expect(first).toEqual(expect.any(String));
+		const next: TokenPair = (
+			await post('/auth/refresh', { refreshToken: tokens.refreshToken })
+		).json();
+		expect(sid(next)).toBe(first);
+	});
+
+	it('a password change keeps only the current session, even on a look-alike device', async () => {
+		const auth = service();
+		const email = await registerVerified();
+		const mine = await auth.login({ email, password: PASSWORD }, client, '10.0.0.1');
+		const spoofed = await auth.login({ email, password: PASSWORD }, client, '10.0.0.2');
+		expect(spoofed.actor.deviceId).toBe(mine.actor.deviceId);
+
+		ended.length = 0;
+		await auth.changePassword(
+			{ ...mine.actor, sid: sid(mine.tokens) ?? null },
+			PASSWORD,
+			'newpass99',
+		);
+		await expect(auth.refresh(spoofed.tokens.refreshToken)).rejects.toMatchObject({
+			statusCode: 401,
+		});
+		await auth.refresh(mine.tokens.refreshToken);
+		expect(ended).toEqual([
+			{ room: `user:${mine.actor.userId}`, except: `device:${mine.actor.deviceId}` },
+		]);
+	});
+
+	it('logout and reset close the sockets of the ended sessions', async () => {
+		const auth = service();
+		const email = await registerVerified();
+		const session = await auth.login({ email, password: PASSWORD }, client, '10.0.0.1');
+
+		ended.length = 0;
+		await auth.logout(session.tokens.refreshToken);
+		expect(ended).toEqual([{ room: `device:${session.actor.deviceId}` }]);
+
+		ended.length = 0;
+		await auth.forgotPassword(email);
+		await auth.resetPassword({
+			email,
+			code: resetCodeFrom(t.mails, email),
+			password: 'newpass99',
+		});
+		expect(ended).toEqual([{ room: `user:${session.actor.userId}` }]);
 	});
 });
 

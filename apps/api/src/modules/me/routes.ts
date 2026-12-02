@@ -63,7 +63,11 @@ export const meRoutes =
 			},
 			async (req, reply) => {
 				await auth.changePassword(
-					{ userId: req.user.sub, deviceId: req.user.deviceId },
+					{
+						userId: req.user.sub,
+						deviceId: req.user.deviceId,
+						sid: req.user.sid ?? null,
+					},
 					req.body.currentPassword,
 					req.body.newPassword,
 				);

@@ -50,7 +50,7 @@ const CALLS: [string, () => Promise<unknown>, string, string][] = [
 	],
 	[
 		'resetPassword',
-		() => auth.resetPassword({ token: 't', password: 'x' }),
+		() => auth.resetPassword({ email: 'a@b.co', code: '123456', password: 'x' }),
 		'POST',
 		'/auth/reset-password',
 	],

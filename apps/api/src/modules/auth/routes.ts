@@ -22,14 +22,9 @@ const WINDOW = '15 minutes';
 export const authRoutes =
 	(auth: AuthService, maxPerAddress: number): FastifyPluginAsyncZod =>
 	async (app) => {
-		// Guessable routes: a budget per address, whatever the email tried.
-		const perAddress = {
-			rateLimit: {
-				max: maxPerAddress,
-				timeWindow: WINDOW,
-				keyGenerator: (req: FastifyRequest) => `auth:${req.ip}`,
-			},
-		};
+		// Guessable routes: a budget per address, whatever the email tried (shared settings
+		// with the social sign-in routes).
+		const perAddress = { rateLimit: { ...app.authLimit.rateLimit, max: maxPerAddress } };
 		// Mail-sending routes: also 5 per mailbox, checked once the email is validated.
 		const mailbox = app.createRateLimit({
 			max: 5,
@@ -55,7 +50,7 @@ export const authRoutes =
 				schema: {
 					summary: 'Create an account and send the verification mail',
 					description:
-						'Always 204, also when the email is taken (the owner gets a mail instead).',
+						'Always 204, also when the email is taken (the owner gets a mail instead). An address waiting for confirmation is never changed by a new sign-up: no new password, no new code.',
 					tags,
 					body: RegisterBody,
 					response: { 204: NoContent, 400: ErrorBody, 429: ErrorBody },
@@ -74,7 +69,7 @@ export const authRoutes =
 				schema: {
 					summary: 'Confirm an email with the 6-digit code from the verification mail',
 					description:
-						'The code is single use, valid for 1 hour and only for the address it was sent to; a new one replaces it. After 5 wrong codes it stops working and a new one must be requested. 400 INVALID_TOKEN also for an unknown address.',
+						'The code is single use, valid for 1 hour and only for the address it was sent to; a new one replaces it. After 5 tries it stops working and a new one must be requested. 400 INVALID_TOKEN also for an unknown address.',
 					tags,
 					body: VerifyBody,
 					response: { 204: NoContent, 400: ErrorBody, 429: ErrorBody },
@@ -122,13 +117,13 @@ export const authRoutes =
 						401: ErrorBody,
 						403: ErrorBody,
 						429: ErrorBody.describe(
-							'Too many attempts from this address, or too many failures for this email',
+							'Too many attempts from this address, or too many failures for this email from this address',
 						),
 					},
 				},
 			},
 			async (req) => {
-				const session = await auth.login(req.body, clientInfo(req));
+				const session = await auth.login(req.body, clientInfo(req), req.ip);
 				req.actor = session.actor;
 				return session.tokens;
 			},
@@ -159,7 +154,7 @@ export const authRoutes =
 				schema: {
 					summary: 'Revoke the session of a refresh token',
 					description:
-						'Ends that session on its device. Always 204, also for an unknown token.',
+						'Ends that session and closes the sockets of its device. Always 204, also for an unknown token.',
 					tags,
 					body: RefreshBody,
 					response: { 204: NoContent, 400: ErrorBody },
@@ -177,8 +172,9 @@ export const authRoutes =
 				config: perAddress,
 				preHandler: perMailbox,
 				schema: {
-					summary: 'Send a password reset mail',
-					description: 'Always 204, whether or not the account exists.',
+					summary: 'Send a password reset code',
+					description:
+						'Always 204, whether or not the account exists. Mails a 6-digit code, valid for 1 hour; a new one replaces the previous one.',
 					tags,
 					body: EmailBody,
 					response: { 204: NoContent, 400: ErrorBody, 429: ErrorBody },
@@ -193,16 +189,22 @@ export const authRoutes =
 		app.post(
 			'/auth/reset-password',
 			{
+				config: perAddress,
 				schema: {
-					summary: 'Set a new password with the token from the reset mail',
-					description: 'Logs every session of the account out.',
+					summary: 'Set a new password with the 6-digit code from the reset mail',
+					description:
+						'The code is single use, valid for 1 hour and only for the address it was sent to. After 5 tries it stops working and a new one must be requested. 400 INVALID_TOKEN also for an unknown address. Confirms the email, logs every session of the account out, closes its sockets and lifts the login lock.',
 					tags,
 					body: ResetBody,
-					response: { 204: NoContent, 400: ErrorBody },
+					response: {
+						204: NoContent,
+						400: ErrorBody,
+						429: ErrorBody.describe('Too many attempts from this address'),
+					},
 				},
 			},
 			async (req, reply) => {
-				await auth.resetPassword(req.body.token, req.body.password);
+				await auth.resetPassword(req.body);
 				return reply.code(204).send(null);
 			},
 		);

@@ -82,8 +82,15 @@ describe('token bodies', () => {
 	});
 
 	it('ResetBody applies the password policy', () => {
-		expect(ResetBody.safeParse({ token: 't', password: '12345678' }).success).toBe(false);
-		expect(ResetBody.safeParse({ token: 't', password: 'abcdef12' }).success).toBe(true);
+		const base = { email: 'a@b.co', code: '123456' };
+		expect(ResetBody.safeParse({ ...base, password: '12345678' }).success).toBe(false);
+		expect(ResetBody.safeParse({ ...base, password: 'abcdef12' }).success).toBe(true);
+	});
+
+	it('ResetBody needs the 6-digit code, not a link token', () => {
+		const body = { email: 'a@b.co', password: 'abcdef12' };
+		expect(ResetBody.safeParse({ ...body, code: '12345' }).success).toBe(false);
+		expect(ResetBody.safeParse({ ...body, token: 't', code: '123456' }).success).toBe(false);
 	});
 
 	it('ChangePasswordBody applies the policy to the new password only', () => {
