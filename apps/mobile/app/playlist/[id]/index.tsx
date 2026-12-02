@@ -30,6 +30,11 @@ import { useRoom } from '@/realtime/use-room';
 
 export default function PlaylistScreen() {
 	const { id } = useLocalSearchParams<{ id: string }>();
+	return <PlaylistView id={id} />;
+}
+
+// `embedded`: shown in the detail pane of the wide Playlists layout, with its own title.
+export function PlaylistView({ id, embedded }: { id: string; embedded?: boolean }) {
 	const playlist = useQuery({
 		queryKey: playlistKeys.detail(id),
 		queryFn: () => getPlaylist(id),
@@ -87,8 +92,8 @@ export default function PlaylistScreen() {
 	}
 
 	return (
-		<Screen reorderable>
-			<Stack.Screen options={{ title: p?.name ?? 'Playlist' }} />
+		<Screen reorderable title={embedded ? p.name : undefined}>
+			{!embedded && <Stack.Screen options={{ title: p.name }} />}
 			<ConnectionBanner syncedAt={entries.dataUpdatedAt || undefined} />
 			{p && (
 				<ThemedText type="small" themeColor="textSecondary">

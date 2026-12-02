@@ -10,12 +10,14 @@ import { ListRow } from '@/components/list-row';
 import { QueryStatus } from '@/components/query-status';
 import { Screen } from '@/components/screen';
 import { Section } from '@/components/section';
+import { SplitView, useSplit } from '@/components/split-view';
 import { SettingsButton } from '@/components/settings-button';
 import { Input } from '@/components/text-field';
 import { Cover } from '@/features/catalog/track-row';
 import { useDebounced } from '@/hooks/use-debounced';
 import { NearbyBanner } from '@/features/beacons/nearby-banner';
 import { ConnectionBanner } from '@/realtime/connection-banner';
+import { EventView } from '../event/[id]/index';
 
 const SCOPES: Record<string, EventScope> = {
 	All: 'all',
@@ -27,13 +29,15 @@ const SCOPES: Record<string, EventScope> = {
 export default function EventsScreen() {
 	const [scope, setScope] = useState<EventScope>('all');
 	const [query, setQuery] = useState('');
+	const split = useSplit();
+	const [selected, setSelected] = useState<string | null>(null);
 	const q = useDebounced(query.trim());
 	const events = useQuery({
 		queryKey: eventKeys.list(scope, q),
 		queryFn: () => listEvents(scope, q),
 	});
 
-	return (
+	const listView = (
 		<Screen
 			title="Events"
 			action={
@@ -80,11 +84,22 @@ export default function EventsScreen() {
 						title={e.name}
 						subtitle={`${e.isOwner ? 'You' : e.owner.displayName} · ${e.visibility === 'PRIVATE' ? 'private' : 'public'}${e.invited ? ' · invited' : ''}`}
 						onPress={() =>
-							router.push({ pathname: '/event/[id]', params: { id: e.id } })
+							split
+								? setSelected(e.id)
+								: router.push({ pathname: '/event/[id]', params: { id: e.id } })
 						}
 					/>
 				))}
 			</Section>
 		</Screen>
+	);
+	return split ? (
+		<SplitView
+			list={listView}
+			detail={selected && <EventView key={selected} id={selected} embedded />}
+			placeholder="Pick an event to see it here"
+		/>
+	) : (
+		listView
 	);
 }

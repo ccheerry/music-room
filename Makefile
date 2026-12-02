@@ -77,6 +77,9 @@ docs: ## Export docs/openapi.json (needs the database up)
 mobile: ## Start the Expo dev server for Expo Go (no social login, see docs)
 	$(ROOT_ENV) && npm -w @music-room/mobile run start
 
+web: ## Build the web app and serve it on http://localhost:8081 (keep 8081 in CORS_ORIGINS)
+	$(ROOT_ENV) && cd apps/mobile && npx expo export --platform web --output-dir dist && npx expo serve --port 8081
+
 mobile-dev: ## Start the Expo dev server for an installed development build
 	$(ROOT_ENV) && npm -w @music-room/mobile run start:dev
 
@@ -112,4 +115,4 @@ fclean: clean ## Also remove volumes, local images and node_modules
 	docker compose down -v --rmi local
 	rm -rf node_modules apps/*/node_modules packages/*/node_modules
 
-.PHONY: help install setup up down dev migrate seed test coverage audit lint format docs mobile mobile-dev mobile-android mobile-ios loadtest clean fclean
+.PHONY: help install setup up down dev migrate seed test coverage audit lint format docs mobile web mobile-dev mobile-android mobile-ios loadtest clean fclean

@@ -22,6 +22,11 @@ import { useRoom } from '@/realtime/use-room';
 
 export default function EventScreen() {
 	const { id } = useLocalSearchParams<{ id: string }>();
+	return <EventView id={id} />;
+}
+
+// `embedded`: shown in the detail pane of the wide Events layout, with its own title.
+export function EventView({ id, embedded }: { id: string; embedded?: boolean }) {
 	const event = useQuery({ queryKey: eventKeys.detail(id), queryFn: () => getEvent(id) });
 	const state = useQuery({ queryKey: eventKeys.state(id), queryFn: () => getEventState(id) });
 	const myVotes = useQuery<string[]>({
@@ -69,27 +74,18 @@ export default function EventScreen() {
 	}
 
 	const e = event.data;
+	const editButton = e.isOwner ? (
+		<IconButton
+			icon="edit"
+			label="Edit event"
+			onPress={() => router.push({ pathname: '/event/[id]/edit', params: { id } })}
+		/>
+	) : undefined;
 	return (
-		<Screen>
-			<Stack.Screen
-				options={{
-					title: e?.name ?? 'Event',
-					headerRight: e?.isOwner
-						? () => (
-								<IconButton
-									icon="edit"
-									label="Edit event"
-									onPress={() =>
-										router.push({
-											pathname: '/event/[id]/edit',
-											params: { id },
-										})
-									}
-								/>
-							)
-						: undefined,
-				}}
-			/>
+		<Screen title={embedded ? e.name : undefined} action={embedded ? editButton : undefined}>
+			{!embedded && (
+				<Stack.Screen options={{ title: e.name, headerRight: () => editButton }} />
+			)}
 			<ConnectionBanner syncedAt={state.dataUpdatedAt || undefined} />
 			{e && (
 				<ThemedText type="small" themeColor="textSecondary">
