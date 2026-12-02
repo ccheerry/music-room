@@ -1,7 +1,7 @@
 import type { Track } from '@music-room/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 
 import { searchTracks } from '@/api/catalog';
 import { errorMessage } from '@/api/errors';
@@ -53,9 +53,17 @@ export function TrackSearch({
 				{results.data?.items.map((track) => (
 					<TrackRow key={track.id} track={track} onPress={() => onPick(track)}>
 						{actionLabel ? (
-							<ThemedText type="smallBold" themeColor="accent">
-								{actionLabel}
-							</ThemedText>
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel={`${actionLabel} ${track.title}`}
+								hitSlop={12}
+								onPress={() => onPick(track)}
+								style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+							>
+								<ThemedText type="smallBold" themeColor="accent">
+									{actionLabel}
+								</ThemedText>
+							</Pressable>
 						) : null}
 					</TrackRow>
 				))}
@@ -64,4 +72,8 @@ export function TrackSearch({
 	);
 }
 
-const styles = StyleSheet.create({ hint: { paddingVertical: 8 } });
+const styles = StyleSheet.create({
+	hint: { paddingVertical: 8 },
+	action: { paddingHorizontal: 8, paddingVertical: 12 },
+	pressed: { opacity: 0.6 },
+});
