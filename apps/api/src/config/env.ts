@@ -1,5 +1,20 @@
 import { z } from 'zod';
 
+// The old .env.example value: a copied example must not sign real tokens.
+const PLACEHOLDER_SECRETS = new Set(['dev-only-secret-replace-me-with-openssl-rand']);
+const SECRET_MIN_LENGTH = 32;
+// Rejects repeated or patterned values such as "x" * 32 or "abcabc...".
+const SECRET_MIN_DISTINCT_CHARS = 10;
+
+const JwtSecret = z
+	.string()
+	.min(SECRET_MIN_LENGTH)
+	.refine((v) => !PLACEHOLDER_SECRETS.has(v), 'placeholder secret, generate one')
+	.refine(
+		(v) => new Set(v).size >= SECRET_MIN_DISTINCT_CHARS,
+		'weak secret, generate one: openssl rand -base64 48',
+	);
+
 const EnvSchema = z.object({
 	NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
 	HOST: z.string().default('0.0.0.0'),
@@ -10,7 +25,7 @@ const EnvSchema = z.object({
 	DATABASE_URL: z.url(),
 	// Only read by the test runner; defaults to DATABASE_URL's database + "_test".
 	TEST_DATABASE_URL: z.url().optional(),
-	JWT_SECRET: z.string().min(32),
+	JWT_SECRET: JwtSecret,
 	SMTP_HOST: z.string().default('localhost'),
 	SMTP_PORT: z.coerce.number().int().positive().default(1025),
 	MAIL_FROM: z.string().default('Music Room <no-reply@musicroom.local>'),
@@ -60,6 +75,8 @@ const EnvSchema = z.object({
 		),
 	FACEBOOK_APP_ID: z.string().optional(),
 	FACEBOOK_APP_SECRET: z.string().optional(),
+	// ActionLog rows older than this are deleted by a background job.
+	ACTION_LOG_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
 });
 export type Env = z.infer<typeof EnvSchema>;
 

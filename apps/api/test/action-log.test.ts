@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActionLogWriter } from '../src/plugins/action-log.js';
 
 const entry = (action: string, deviceId: string | null = null) => ({
@@ -10,7 +10,7 @@ const entry = (action: string, deviceId: string | null = null) => ({
 	action,
 	status: 200,
 });
-const log = { warn: vi.fn(), error: vi.fn() };
+const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 type Row = ReturnType<typeof entry>;
 
 function fakePrisma(failBatch = false) {
@@ -24,6 +24,9 @@ function fakePrisma(failBatch = false) {
 			if (data.deviceId) throw new Error('foreign key');
 			stored.push(data);
 		}),
+		deleteMany: vi.fn<
+			(args: { where: { createdAt: { lt: Date } } }) => Promise<{ count: number }>
+		>(async () => ({ count: 3 })),
 	};
 	return { stored, actionLog };
 }
@@ -57,5 +60,44 @@ describe('action log writer', () => {
 			['GET /a', null],
 			['GET /b', null],
 		]);
+	});
+});
+
+describe('action log retention', () => {
+	afterEach(() => vi.useRealTimers());
+
+	it('deletes the rows older than the retention period', async () => {
+		const prisma = fakePrisma();
+		const writer = createActionLogWriter(prisma as never, log as never, { retentionDays: 30 });
+		const now = Date.now();
+		await writer.prune();
+		await writer.close();
+		const before = prisma.actionLog.deleteMany.mock.calls[0]![0].where.createdAt.lt;
+		expect(Math.abs(now - 30 * 86_400_000 - before.getTime())).toBeLessThan(1000);
+		expect(log.info).toHaveBeenCalledWith(
+			expect.objectContaining({ deleted: 3 }),
+			expect.any(String),
+		);
+	});
+
+	it('prunes on its own timer, and stops once closed', async () => {
+		vi.useFakeTimers();
+		const prisma = fakePrisma();
+		const writer = createActionLogWriter(prisma as never, log as never, { pruneMs: 1000 });
+		await vi.advanceTimersByTimeAsync(3000);
+		const calls = prisma.actionLog.deleteMany.mock.calls.length;
+		expect(calls).toBeGreaterThanOrEqual(3);
+		await writer.close();
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(prisma.actionLog.deleteMany).toHaveBeenCalledTimes(calls);
+	});
+
+	it('logs a failed prune instead of throwing', async () => {
+		const prisma = fakePrisma();
+		prisma.actionLog.deleteMany.mockRejectedValueOnce(new Error('down'));
+		const writer = createActionLogWriter(prisma as never, log as never);
+		await expect(writer.prune()).resolves.toBeUndefined();
+		await writer.close();
+		expect(log.error).toHaveBeenCalledWith({ err: expect.any(Error) }, expect.any(String));
 	});
 });

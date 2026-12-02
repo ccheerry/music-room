@@ -4,7 +4,17 @@ LOAD_ENV := set -a && . ../../.env && set +a
 ROOT_ENV := set -a && . ./.env && set +a
 # This machine's address on the network: the default for Expo Go links in mails.
 LAN_IP := $(shell ip route get 1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($$i == "src") print $$(i + 1)}')
+ifeq ($(LAN_IP),)
+LAN_IP := $(shell ipconfig getifaddr en0 2>/dev/null)
+endif
+# No address found: keep APP_LINK_URL as set, the API then defaults to musicroom://.
+ifneq ($(LAN_IP),)
 EXPO_GO_LINK := export APP_LINK_URL=$${APP_LINK_URL:-exp://$(LAN_IP):8081/--/}
+else
+EXPO_GO_LINK := true
+endif
+# Outputs every api command needs: the shared build and the Prisma client.
+BUILT := packages/shared/dist apps/api/src/generated/prisma
 
 help: ## Show this help
 	@awk 'BEGIN { FS = ":.*## " } /^[a-z-]+:.*## / { printf "  make %-10s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -26,17 +36,20 @@ apps/api/src/generated/prisma: node_modules/.package-lock.json apps/api/prisma/s
 	cd apps/api && npx prisma generate
 	touch $@
 
+# Created once from the example, with a random JWT_SECRET; never overwritten.
 .env:
-	@echo "missing .env: copy .env.example to .env and fill it in" && exit 1
+	@secret=$$(node -e "process.stdout.write(require('node:crypto').randomBytes(48).toString('base64'))") \
+		&& sed "s|^JWT_SECRET=.*|JWT_SECRET=$$secret|" .env.example > $@
+	@echo "created .env from .env.example with a random JWT_SECRET"
 
-setup: .env packages/shared/dist apps/api/src/generated/prisma ## Install, migrate and seed whatever is missing
+setup: .env $(BUILT) ## Install, migrate and seed whatever is missing
 	docker compose up -d --wait postgres mailpit
 	cd apps/api && $(LOAD_ENV) && npx prisma migrate deploy
 	@docker compose exec -T postgres sh -c \
 		'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -tAc "SELECT 1 FROM \"User\" LIMIT 1"' | grep -q 1 \
 		|| $(MAKE) --no-print-directory seed
 
-up: ## Start postgres, mailpit and the api in Docker, and wait until the api answers
+up: .env ## Start postgres, mailpit and the api in Docker, and wait until the api answers
 	docker compose up -d --build --wait
 
 down: ## Stop the Docker stack
@@ -47,18 +60,18 @@ dev: setup ## Api in watch mode + Expo (runs setup, stops the api container)
 	docker compose stop api
 	$(ROOT_ENV) && $(EXPO_GO_LINK) && trap 'kill 0' INT; $(API) dev & npm -w @music-room/mobile run start
 
-migrate: ## Apply Prisma migrations
+migrate: .env $(BUILT) ## Apply Prisma migrations
 	cd apps/api && $(LOAD_ENV) && npx prisma migrate dev
 
-seed: ## Load demo data
+seed: .env $(BUILT) ## Load demo data
 	cd apps/api && $(LOAD_ENV) && npx prisma db seed
 
-test: ## Run the shared, api (Vitest) and mobile (jest-expo) tests
+test: .env $(BUILT) ## Run the shared, api (Vitest) and mobile (jest-expo) tests
 	npm -w @music-room/shared test
 	cd apps/api && $(LOAD_ENV) && npx vitest run
 	npm -w @music-room/mobile test --if-present
 
-coverage: ## Test coverage of shared and api (fails under 80 %)
+coverage: .env $(BUILT) ## Test coverage of shared and api (fails under 80 %)
 	npm -w @music-room/shared test -- --coverage
 	cd apps/api && $(LOAD_ENV) && npx vitest run --coverage
 
@@ -67,14 +80,14 @@ audit: ## Known vulnerabilities in what the API ships, and no tracked .env file
 	@test -z "$$(git ls-files | grep -E '(^|/)\.env(\..+)?$$' | grep -v '\.env\.example$$')" \
 		|| { echo "a .env file is tracked by git"; exit 1; }
 
-lint: ## ESLint + Prettier check + type check
+lint: $(BUILT) ## ESLint + Prettier check + type check
 	npm run lint
 	npm run typecheck --workspaces --if-present
 
 format: ## Fix formatting with Prettier
 	npm run format
 
-docs: ## Export docs/openapi.json (needs the database up)
+docs: .env $(BUILT) ## Export docs/openapi.json (needs the database up)
 	cd apps/api && $(LOAD_ENV) && npx tsx scripts/export-openapi.ts
 
 mobile: ## Start the Expo dev server for Expo Go (no social login, see docs)
@@ -92,12 +105,13 @@ mobile-android: ## Build and run the development build on an Android device or e
 mobile-ios: ## Build and run the development build on an iPhone or simulator (macOS + Xcode)
 	$(ROOT_ENV) && cd apps/mobile && npx expo run:ios --device
 
-# LOADTEST_RATE: new users per second at the end of the ramp (each stays about 35 s).
+# LOADTEST_RATE: new users per second at the end of the ramp (each stays about 32 s).
+# LOADTEST_USERS: accounts the seed creates (default 2000).
 LOADTEST_TARGET ?= http://localhost:3000
 LOADTEST_RATE ?= 20
 LOADTEST_SCENARIOS ?= vote playlist delegation mixed
 
-loadtest: ## Run the Artillery scenarios against LOADTEST_TARGET, reports in loadtest/reports
+loadtest: .env $(BUILT) ## Run the Artillery scenarios against LOADTEST_TARGET, reports in loadtest/reports
 	mkdir -p loadtest/reports
 	for s in $(LOADTEST_SCENARIOS); do \
 		(cd apps/api && $(LOAD_ENV) && npx tsx scripts/loadtest-seed.ts) || exit 1; \

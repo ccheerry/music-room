@@ -17,14 +17,32 @@ export type ActionEntry = ClientInfo & {
 	action: string;
 	status: number;
 };
-type WriterOptions = { flushMs?: number; batch?: number; max?: number };
+type WriterOptions = {
+	flushMs?: number;
+	batch?: number;
+	max?: number;
+	// Rows older than this are deleted, hourly, off the request path.
+	retentionDays?: number;
+	pruneMs?: number;
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const PRUNE_MS = 60 * 60 * 1000;
+// First prune shortly after startup, so frequent restarts still prune.
+const FIRST_PRUNE_DELAY_MS = 60 * 1000;
 
 // Actions are buffered and stored in batches, so logging never costs a query per action.
 // The buffer is bounded: under a flood, rows are dropped rather than held in memory.
 export function createActionLogWriter(
 	prisma: PrismaClient,
 	log: FastifyBaseLogger,
-	{ flushMs = 250, batch = 500, max = 20_000 }: WriterOptions = {},
+	{
+		flushMs = 250,
+		batch = 500,
+		max = 20_000,
+		retentionDays = 90,
+		pruneMs = PRUNE_MS,
+	}: WriterOptions = {},
 ) {
 	let buffer: (ActionEntry & { createdAt: Date })[] = [];
 	let dropped = 0;
@@ -65,13 +83,34 @@ export function createActionLogWriter(
 	const timer = setInterval(() => void flush(), flushMs);
 	timer.unref();
 
+	let pruning: Promise<void> | null = null;
+	async function deleteOld(): Promise<void> {
+		const before = new Date(Date.now() - retentionDays * DAY_MS);
+		try {
+			const { count } = await prisma.actionLog.deleteMany({
+				where: { createdAt: { lt: before } },
+			});
+			if (count > 0) log.info({ deleted: count, before }, 'action log pruned');
+		} catch (err) {
+			log.error({ err }, 'action log prune failed');
+		}
+	}
+	const prune = () => (pruning ??= deleteOld().finally(() => (pruning = null)));
+	const firstPrune = setTimeout(() => void prune(), Math.min(FIRST_PRUNE_DELAY_MS, pruneMs));
+	firstPrune.unref();
+	const pruneTimer = setInterval(() => void prune(), pruneMs);
+	pruneTimer.unref();
+
 	async function close(): Promise<void> {
 		clearInterval(timer);
+		clearTimeout(firstPrune);
+		clearInterval(pruneTimer);
+		await pruning;
 		await flush();
 		await flush();
 	}
 
-	return { write, flush, close };
+	return { write, flush, prune, close };
 }
 
 export type ActionLogWriter = ReturnType<typeof createActionLogWriter>;
