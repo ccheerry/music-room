@@ -5,6 +5,7 @@ import { type ColorValue, StyleSheet, useWindowDimensions, View } from 'react-na
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/icon';
+import { useBeaconScan } from '@/features/beacons/use-beacon-scan';
 import { useDeviceAgent } from '@/features/devices/use-device-agent';
 import { MiniPlayer } from '@/features/player/mini-player';
 import { useTheme } from '@/hooks/use-theme';
@@ -19,6 +20,7 @@ const tabIcon =
 // Top-level sections; each screen draws its own large title, so there is no header.
 export default function TabsLayout() {
 	useDeviceAgent();
+	useBeaconScan();
 	const theme = useTheme();
 	const rail = useWindowDimensions().width >= RAIL_MIN_WIDTH;
 	const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;

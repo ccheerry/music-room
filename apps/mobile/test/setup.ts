@@ -114,3 +114,11 @@ jest.mock('expo-file-system', () => {
 	}
 	return { Directory, File, Paths: { document: { uri: 'file:///documents' } } };
 });
+
+// Bluetooth is native: scanning tests install their own fake manager.
+jest.mock('react-native-ble-plx', () => ({ BleManager: jest.fn() }));
+
+// The native random source is missing under Jest: Node's gives real UUIDs.
+jest.mock('expo-crypto', () => ({
+	randomUUID: () => jest.requireActual('node:crypto').randomUUID(),
+}));

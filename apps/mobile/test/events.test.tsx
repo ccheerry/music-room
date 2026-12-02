@@ -108,6 +108,39 @@ describe('EventForm', () => {
 			visibility: 'PRIVATE',
 			voteLicense: 'INVITED',
 			zone: null,
+			genre: '',
+			beacon: null,
 		});
+	});
+
+	it('sends the kind of music and a generated beacon identity', async () => {
+		const onSubmit = jest.fn(async () => undefined);
+		await render(<EventForm submitLabel="Create event" onSubmit={onSubmit} />);
+		await fireEvent.changeText(screen.getByLabelText('Event name'), 'Beach');
+		await fireEvent.changeText(screen.getByLabelText('Kind of music'), ' Reggae ');
+		await fireEvent.press(screen.getByText('Announce it with a beacon nearby'));
+		expect(screen.getByLabelText('Beacon UUID').props.value).toMatch(/^[0-9a-f-]{36}$/);
+		await fireEvent.changeText(screen.getByLabelText('Beacon major'), '1');
+		await fireEvent.changeText(screen.getByLabelText('Beacon minor'), '42');
+		await fireEvent.press(screen.getByText('Create event'));
+		expect(onSubmit).toHaveBeenCalledWith(
+			expect.objectContaining({
+				genre: 'Reggae',
+				beacon: expect.objectContaining({ major: 1, minor: 42 }),
+			}),
+		);
+	});
+
+	it('refuses an invalid beacon', async () => {
+		const onSubmit = jest.fn();
+		await render(<EventForm submitLabel="Create event" onSubmit={onSubmit} />);
+		await fireEvent.changeText(screen.getByLabelText('Event name'), 'Beach');
+		await fireEvent.press(screen.getByText('Announce it with a beacon nearby'));
+		await fireEvent.changeText(screen.getByLabelText('Beacon major'), '70000');
+		await fireEvent.press(screen.getByText('Create event'));
+		expect(
+			screen.getByText('Beacon: a UUID, and major and minor between 0 and 65535'),
+		).toBeOnTheScreen();
+		expect(onSubmit).not.toHaveBeenCalled();
 	});
 });

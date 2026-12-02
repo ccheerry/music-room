@@ -48,7 +48,15 @@
 				}
 			],
 			"expo-image",
-			"expo-status-bar"
+			"expo-status-bar",
+			[
+				"react-native-ble-plx",
+				{
+					"isBackgroundEnabled": false,
+					"modes": [],
+					"bluetoothAlwaysPermission": "Music Room uses Bluetooth to find events near you."
+				}
+			]
 		],
 		"experiments": {
 			"typedRoutes": true,

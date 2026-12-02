@@ -143,6 +143,7 @@ describe('editPlaylist', () => {
 		expect(queued).toMatchObject({ playlistId: STATE.playlistId, op: { kind: 'remove' } });
 		// The same key was sent with the lost request: the replay cannot apply it twice.
 		const headers = (globalThis.fetch as jest.Mock).mock.calls[0][1].headers;
+		expect(queued!.opId).toMatch(/^[0-9a-f-]{36}$/);
 		expect(headers['Idempotency-Key']).toBe(queued!.opId);
 		jest.clearAllTimers();
 		jest.useRealTimers();

@@ -1,4 +1,5 @@
 import {
+	type Beacon,
 	type Coords,
 	type CreateEventBody,
 	EventDetail,
@@ -7,6 +8,7 @@ import {
 	type EventState,
 	EventStateForUser,
 	InviteList,
+	NearbyEvent,
 	type UpdateEventBody,
 } from '@music-room/shared';
 
@@ -26,6 +28,13 @@ export const listEvents = (scope: EventScope, q: string) =>
 	request(`/events?scope=${scope}&q=${encodeURIComponent(q)}`, { auth: true }, EventList);
 
 export const getEvent = (id: string) => request(`/events/${id}`, { auth: true }, EventDetail);
+
+export const getNearbyEvent = ({ uuid, major, minor }: Beacon) =>
+	request(
+		`/events/nearby?uuid=${uuid}&major=${major}&minor=${minor}`,
+		{ auth: true },
+		NearbyEvent,
+	);
 
 export async function createEvent(body: CreateEventBody) {
 	const event = await request('/events', { method: 'POST', body, auth: true }, EventDetail);

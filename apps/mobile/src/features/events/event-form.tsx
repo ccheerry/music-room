@@ -1,9 +1,11 @@
 import {
+	Beacon,
 	type EventDetail,
 	type VoteLicense,
 	type Visibility,
 	type VoteZone,
 } from '@music-room/shared';
+import { randomUUID } from 'expo-crypto';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -23,7 +25,12 @@ export type EventFormValues = {
 	visibility: Visibility;
 	voteLicense: VoteLicense;
 	zone: VoteZone | null;
+	genre: string;
+	beacon: Beacon | null;
 };
+
+const BEACON_CHOICES = { OFF: 'No beacon', ON: 'Announce it with a beacon nearby' };
+const randomPart = () => Math.floor(Math.random() * 65536);
 
 type EventFormProps = {
 	initial?: EventDetail;
@@ -44,8 +51,19 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
 	);
 	const [radius, setRadius] = useState(String(initial?.zone?.radiusM ?? 200));
 	const [hours, setHours] = useState(initial?.zone ? String(hoursOf(initial.zone)) : '4');
+	const [genre, setGenre] = useState(initial?.genre ?? '');
+	const [beaconOn, setBeaconOn] = useState<'ON' | 'OFF'>(initial?.beacon ? 'ON' : 'OFF');
+	const [uuid, setUuid] = useState(initial?.beacon?.uuid ?? '');
+	const [major, setMajor] = useState(String(initial?.beacon?.major ?? ''));
+	const [minor, setMinor] = useState(String(initial?.beacon?.minor ?? ''));
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
+
+	const newBeacon = () => {
+		setUuid(randomUUID());
+		setMajor(String(randomPart()));
+		setMinor(String(randomPart()));
+	};
 
 	const locate = async () => {
 		setError(null);
@@ -72,9 +90,28 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
 			const end = new Date(Date.parse(start) + duration * 3600 * 1000).toISOString();
 			zone = { ...place, radiusM, startsAt: start, endsAt: end };
 		}
+		let beacon: Beacon | null = null;
+		if (beaconOn === 'ON') {
+			const parsed = Beacon.safeParse({
+				uuid: uuid.trim().toLowerCase(),
+				major: Number(major),
+				minor: Number(minor),
+			});
+			if (!parsed.success || major === '' || minor === '') {
+				return setError('Beacon: a UUID, and major and minor between 0 and 65535');
+			}
+			beacon = parsed.data;
+		}
 		setBusy(true);
 		try {
-			await onSubmit({ name: name.trim(), visibility, voteLicense: license, zone });
+			await onSubmit({
+				name: name.trim(),
+				visibility,
+				voteLicense: license,
+				zone,
+				genre: genre.trim(),
+				beacon,
+			});
 		} catch (err) {
 			if (!openPaywall(err)) setError(errorMessage(err));
 		} finally {
@@ -144,6 +181,69 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
 					/>
 				</View>
 			)}
+			<View style={styles.group}>
+				<ThemedText type="smallBold" themeColor="textSecondary">
+					Kind of music
+				</ThemedText>
+				<Input
+					accessibilityLabel="Kind of music"
+					value={genre}
+					onChangeText={setGenre}
+					placeholder="Electro, jazz, reggae…"
+					autoCapitalize="sentences"
+				/>
+			</View>
+			<Options
+				label="Beacon"
+				value={beaconOn}
+				options={BEACON_CHOICES}
+				onChange={(value) => {
+					setBeaconOn(value);
+					if (value === 'ON' && !uuid) newBeacon();
+				}}
+			/>
+			{beaconOn === 'ON' && (
+				<View style={styles.group}>
+					<ThemedText type="small" themeColor="textSecondary">
+						Phones running Music Room near the beacon are told about the event. Set an
+						iBeacon, or a beacon app on a spare phone, to these values.
+					</ThemedText>
+					<ThemedText type="smallBold" themeColor="textSecondary">
+						UUID
+					</ThemedText>
+					<Input
+						accessibilityLabel="Beacon UUID"
+						value={uuid}
+						onChangeText={setUuid}
+						autoCapitalize="none"
+					/>
+					<View style={styles.pair}>
+						<View style={styles.flex}>
+							<ThemedText type="smallBold" themeColor="textSecondary">
+								Major
+							</ThemedText>
+							<Input
+								accessibilityLabel="Beacon major"
+								value={major}
+								onChangeText={setMajor}
+								inputMode="numeric"
+							/>
+						</View>
+						<View style={styles.flex}>
+							<ThemedText type="smallBold" themeColor="textSecondary">
+								Minor
+							</ThemedText>
+							<Input
+								accessibilityLabel="Beacon minor"
+								value={minor}
+								onChangeText={setMinor}
+								inputMode="numeric"
+							/>
+						</View>
+					</View>
+					<Button label="New beacon identity" variant="secondary" onPress={newBeacon} />
+				</View>
+			)}
 			{error && <ThemedText themeColor="danger">{error}</ThemedText>}
 			<Button
 				label={submitLabel}
@@ -154,4 +254,8 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
 	);
 }
 
-const styles = StyleSheet.create({ group: { gap: Spacing.one } });
+const styles = StyleSheet.create({
+	group: { gap: Spacing.one },
+	pair: { flexDirection: 'row', gap: Spacing.two },
+	flex: { flex: 1 },
+});

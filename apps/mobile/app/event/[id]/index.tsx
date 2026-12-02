@@ -94,6 +94,7 @@ export default function EventScreen() {
 			{e && (
 				<ThemedText type="small" themeColor="textSecondary">
 					{e.isOwner ? 'Your event' : `By ${e.owner.displayName}`} ·{' '}
+					{e.genre ? `${e.genre} · ` : ''}
 					{LICENSE_LABELS[e.voteLicense]}
 					{e.isOwner ? ' · this phone plays the music' : ''}
 				</ThemedText>

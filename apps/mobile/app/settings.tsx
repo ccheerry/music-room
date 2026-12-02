@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Switch, View } from 'react-native';
 
 import { checkHealth, type HealthStatus } from '@/api/client';
 import { Button } from '@/components/button';
@@ -8,6 +8,8 @@ import { Screen } from '@/components/screen';
 import { Input } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
+import { beaconScanAvailable, useNearby } from '@/features/beacons/nearby';
+import { useTheme } from '@/hooks/use-theme';
 import { DEFAULT_API_URL, useSettings } from '@/stores/settings';
 
 const URL_PATTERN = /^https?:\/\/[^\s/]+(\/\S*)?$/i;
@@ -15,7 +17,9 @@ const URL_PATTERN = /^https?:\/\/[^\s/]+(\/\S*)?$/i;
 const normalize = (url: string) => url.trim().replace(/\/+$/, '');
 
 export default function SettingsScreen() {
-	const { apiUrl, setApiUrl, resetApiUrl } = useSettings();
+	const { apiUrl, setApiUrl, resetApiUrl, nearbyEvents, setNearbyEvents } = useSettings();
+	const problem = useNearby((s) => s.problem);
+	const theme = useTheme();
 	const [draft, setDraft] = useState(apiUrl);
 	const [health, setHealth] = useState<HealthStatus | 'checking' | null>(null);
 	const [message, setMessage] = useState<string | null>(null);
@@ -73,10 +77,39 @@ export default function SettingsScreen() {
 					{message}
 				</ThemedText>
 			)}
+			<View style={styles.switchRow}>
+				<View style={styles.flex}>
+					<ThemedText type="smallBold">Find events nearby</ThemedText>
+					<ThemedText type="small" themeColor="textSecondary">
+						{beaconScanAvailable
+							? 'While the app is open, Bluetooth picks up the beacon of an event close to you and shows what it plays and how to join.'
+							: 'Needs the Android app: iPhones and browsers cannot scan for event beacons.'}
+					</ThemedText>
+				</View>
+				<Switch
+					accessibilityLabel="Find events nearby"
+					value={nearbyEvents && beaconScanAvailable}
+					onValueChange={setNearbyEvents}
+					disabled={!beaconScanAvailable}
+					trackColor={{ true: theme.accent }}
+				/>
+			</View>
+			{nearbyEvents && problem && (
+				<ThemedText type="small" themeColor="danger">
+					{problem}
+				</ThemedText>
+			)}
 		</Screen>
 	);
 }
 
 const styles = StyleSheet.create({
 	row: { flexDirection: 'row', gap: Spacing.two },
+	switchRow: {
+		alignItems: 'center',
+		flexDirection: 'row',
+		gap: Spacing.three,
+		paddingTop: Spacing.four,
+	},
+	flex: { flex: 1 },
 });
