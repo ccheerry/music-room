@@ -25,6 +25,16 @@ const SCOPES: Record<string, PlaylistScope> = {
 	Public: 'public',
 };
 
+// What an empty scope means, and whether creating a playlist is the obvious next step.
+const EMPTY: Record<PlaylistScope, { text: string; create: boolean }> = {
+	all: { text: 'No playlists yet.', create: true },
+	mine: { text: 'You have not created a playlist yet.', create: true },
+	shared: { text: 'Nobody has shared a playlist with you yet.', create: false },
+	public: { text: 'No public playlists yet.', create: true },
+};
+
+const newPlaylist = () => router.push('/playlist/new');
+
 export default function PlaylistsScreen() {
 	const [scope, setScope] = useState<PlaylistScope>('all');
 	const [query, setQuery] = useState('');
@@ -35,17 +45,14 @@ export default function PlaylistsScreen() {
 		queryKey: playlistKeys.list(scope, q),
 		queryFn: () => listPlaylists(scope, q),
 	});
+	const empty = q ? { text: `No playlists match “${q}”`, create: false } : EMPTY[scope];
 
 	const listView = (
 		<Screen
 			title="Playlists"
 			action={
 				<>
-					<IconButton
-						icon="add"
-						label="New playlist"
-						onPress={() => router.push('/playlist/new')}
-					/>
+					<IconButton icon="add" label="New playlist" onPress={newPlaylist} />
 					<SettingsButton />
 				</>
 			}
@@ -66,7 +73,10 @@ export default function PlaylistsScreen() {
 			<QueryStatus
 				query={list}
 				isEmpty={list.data?.items.length === 0}
-				emptyText="No playlists here yet"
+				emptyText={empty.text}
+				emptyAction={
+					empty.create ? { label: 'Create a playlist', onPress: newPlaylist } : undefined
+				}
 			/>
 			<Section>
 				{list.data?.items.map((p) => (

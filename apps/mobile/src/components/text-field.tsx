@@ -14,7 +14,7 @@ export function Input({ style, onFocus, onBlur, ...props }: TextInputProps) {
 		<TextInput
 			autoCapitalize="none"
 			autoCorrect={false}
-			placeholderTextColor={theme.textTertiary}
+			placeholderTextColor={theme.textSecondary}
 			selectionColor={theme.accent}
 			cursorColor={theme.accent}
 			onFocus={(e) => {

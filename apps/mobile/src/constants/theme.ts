@@ -3,12 +3,13 @@ import '@/global.css';
 import { Platform, type TextStyle } from 'react-native';
 
 // Text colours keep a 4.5:1 contrast on background and backgroundElement (WCAG AA).
+// textTertiary is for glyphs only (chevrons, drag handles): 3:1, never for text.
 // accent marks what you can press, your own marks and live progress; nothing decorative.
 export const Colors = {
 	light: {
 		text: '#0F0F14',
 		textSecondary: '#5E5E6B',
-		textTertiary: '#6B6B78',
+		textTertiary: '#84848F',
 		background: '#FFFFFF',
 		backgroundElement: '#F4F4F7',
 		backgroundSelected: '#EAEAF0',
@@ -24,7 +25,7 @@ export const Colors = {
 	dark: {
 		text: '#F4F4F6',
 		textSecondary: '#A3A3AE',
-		textTertiary: '#8A8A96',
+		textTertiary: '#70707B',
 		background: '#0D0D10',
 		backgroundElement: '#17171C',
 		backgroundSelected: '#24242C',

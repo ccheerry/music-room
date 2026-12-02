@@ -11,7 +11,7 @@ import { Icon } from '@/components/icon';
 import { QueryStatus } from '@/components/query-status';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing } from '@/constants/theme';
+import { Radius, Spacing, tabular } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 function OfferCard({
@@ -41,7 +41,7 @@ function OfferCard({
 				<ThemedText type="subtitle" style={styles.name}>
 					{offer.name}
 				</ThemedText>
-				<ThemedText type="smallBold" themeColor="textSecondary">
+				<ThemedText type="headline" style={tabular}>
 					{offer.price}
 				</ThemedText>
 			</View>

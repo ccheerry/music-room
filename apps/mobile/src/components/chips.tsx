@@ -4,6 +4,10 @@ import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
+// 40 visible + 4 slop on each side reaches 48 (Android) and 44 (iOS); slops meet in the gap.
+const CHIP_HEIGHT = 40;
+const CHIP_SLOP = 4;
+
 type ChipsProps = {
 	values: string[];
 	// Tapping a chip calls this; without it the chips are read-only.
@@ -25,7 +29,7 @@ export function Chips({ values, onPress, selected, hint }: ChipsProps) {
 						accessibilityHint={hint}
 						accessibilityState={{ selected: on }}
 						disabled={!onPress}
-						hitSlop={onPress ? 5 : undefined}
+						hitSlop={onPress ? CHIP_SLOP : undefined}
 						onPress={() => onPress?.(value)}
 						style={({ pressed }) => [
 							styles.chip,
@@ -51,7 +55,7 @@ const styles = StyleSheet.create({
 	chip: {
 		borderRadius: Radius.pill,
 		justifyContent: 'center',
-		minHeight: 34,
+		minHeight: CHIP_HEIGHT,
 		paddingHorizontal: 14,
 	},
 	pressed: { opacity: 0.7 },

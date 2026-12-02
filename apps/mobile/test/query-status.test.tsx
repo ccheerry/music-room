@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { ApiError } from '@/api/errors';
 import { QueryStatus } from '@/components/query-status';
@@ -24,5 +24,33 @@ describe('QueryStatus', () => {
 		expect(screen.queryByText('Nothing here')).toBeNull();
 		await rerender(<QueryStatus query={base} isEmpty emptyText="Nothing here" />);
 		expect(screen.getByText('Nothing here')).toBeOnTheScreen();
+	});
+});
+
+describe('QueryStatus empty action', () => {
+	it('shows the action under the empty text and runs it on press', async () => {
+		const onPress = jest.fn();
+		await render(
+			<QueryStatus
+				query={base}
+				isEmpty
+				emptyText="Nothing here"
+				emptyAction={{ label: 'Create one', onPress }}
+			/>,
+		);
+		await fireEvent.press(screen.getByRole('button', { name: 'Create one' }));
+		expect(onPress).toHaveBeenCalled();
+	});
+
+	it('hides the action when the list is not empty', async () => {
+		await render(
+			<QueryStatus
+				query={base}
+				isEmpty={false}
+				emptyText="Nothing here"
+				emptyAction={{ label: 'Create one', onPress: jest.fn() }}
+			/>,
+		);
+		expect(screen.queryByText('Create one')).toBeNull();
 	});
 });

@@ -26,6 +26,16 @@ const SCOPES: Record<string, EventScope> = {
 	Mine: 'mine',
 };
 
+// What an empty scope means, and whether creating an event is the obvious next step.
+const EMPTY: Record<EventScope, { text: string; create: boolean }> = {
+	all: { text: 'No events yet.', create: true },
+	discover: { text: 'No public events right now.', create: true },
+	invited: { text: 'Nobody has invited you to an event yet.', create: false },
+	mine: { text: 'You have not created an event yet.', create: true },
+};
+
+const newEvent = () => router.push('/event/new');
+
 export default function EventsScreen() {
 	const [scope, setScope] = useState<EventScope>('all');
 	const [query, setQuery] = useState('');
@@ -36,17 +46,14 @@ export default function EventsScreen() {
 		queryKey: eventKeys.list(scope, q),
 		queryFn: () => listEvents(scope, q),
 	});
+	const empty = q ? { text: `No events match “${q}”`, create: false } : EMPTY[scope];
 
 	const listView = (
 		<Screen
 			title="Events"
 			action={
 				<>
-					<IconButton
-						icon="add"
-						label="New event"
-						onPress={() => router.push('/event/new')}
-					/>
+					<IconButton icon="add" label="New event" onPress={newEvent} />
 					<SettingsButton />
 				</>
 			}
@@ -68,7 +75,10 @@ export default function EventsScreen() {
 			<QueryStatus
 				query={events}
 				isEmpty={events.data?.items.length === 0}
-				emptyText="No events here yet"
+				emptyText={empty.text}
+				emptyAction={
+					empty.create ? { label: 'Create an event', onPress: newEvent } : undefined
+				}
 			/>
 			<Section>
 				{events.data?.items.map((e) => (

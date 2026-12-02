@@ -1,7 +1,14 @@
 import { Tabs } from 'expo-router';
 import { BottomTabBar } from 'expo-router/tabs';
 import { useContext } from 'react';
-import { type ColorValue, StyleSheet, useWindowDimensions, View } from 'react-native';
+import {
+	type ColorValue,
+	Platform,
+	StyleSheet,
+	Text,
+	useWindowDimensions,
+	View,
+} from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/icon';
@@ -12,10 +19,25 @@ import { useTheme } from '@/hooks/use-theme';
 
 // Material medium width: from here a side rail replaces the bottom bar.
 const RAIL_MIN_WIDTH = 600;
+// Tab labels follow the system text size up to this factor so five tabs still fit.
+const LABEL_MAX_SCALE = 1.4;
+// iOS tab bars keep a fixed size and show the long-press large content viewer instead.
+const LABEL_SCALES = Platform.OS !== 'ios';
 
 const tabIcon =
 	(name: IconName) =>
 	({ color }: { color: ColorValue }) => <Icon name={name} size={24} color={color} />;
+
+const tabLabel = ({ color, children }: { color: ColorValue; children: string }) => (
+	<Text
+		allowFontScaling={LABEL_SCALES}
+		maxFontSizeMultiplier={LABEL_MAX_SCALE}
+		numberOfLines={1}
+		style={[styles.label, { color }]}
+	>
+		{children}
+	</Text>
+);
 
 // Top-level sections; each screen draws its own large title, so there is no header.
 export default function TabsLayout() {
@@ -44,7 +66,7 @@ export default function TabsLayout() {
 					tabBarLabelPosition: 'below-icon',
 					tabBarActiveTintColor: theme.accent,
 					tabBarInactiveTintColor: theme.textSecondary,
-					tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+					tabBarLabel: tabLabel,
 					tabBarStyle: {
 						backgroundColor: theme.background,
 						borderTopColor: theme.separator,
@@ -82,4 +104,7 @@ export default function TabsLayout() {
 	);
 }
 
-const styles = StyleSheet.create({ fill: { flex: 1 } });
+const styles = StyleSheet.create({
+	fill: { flex: 1 },
+	label: { fontSize: 11, fontWeight: '600', textAlign: 'center' },
+});
