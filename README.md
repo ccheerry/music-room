@@ -250,6 +250,7 @@ music-room/
 │   │   │       ├── events/               # Music Track Vote
 │   │   │       ├── playlists/            # Music Playlist Editor
 │   │   │       ├── devices/              # Music Control Delegation
+│   │   │       ├── plans/                # Free and Premium offers, the plan guard
 │   │   │       └── realtime/             # Socket.IO server and rooms
 │   │   └── test/                         # Integration and concurrency tests
 │   │
@@ -258,7 +259,7 @@ music-room/
 │       ├── assets/images/                # App icon, splash, brand mark (SVG sources)
 │       ├── src/
 │       │   ├── api/                      # HTTP client, refresh, device headers
-│       │   ├── features/                 # social, profile, catalog, player, events, playlists, devices
+│       │   ├── features/                 # social, profile, catalog, player, events, playlists, devices, plans, offline, beacons
 │       │   ├── realtime/                 # socket connection, useRoom, cache patching
 │       │   ├── constants/                # theme: palette, type scale, spacing
 │       │   ├── hooks/                    # theme, debounce
@@ -335,18 +336,23 @@ refresh(R1) again ──> whole family revoked   (someone stole a token)
 </details>
 
 <details>
-<summary><strong>✨ Planned extensions</strong></summary>
+<summary><strong>✨ Extensions</strong></summary>
 
 <br>
 
-Planned extensions. None of them is implemented yet.
+Implemented on top of the three core services:
+
+| Extension | What it does |
+|-------|--------------|
+| **Web responsive** | The same Expo code exported to the web (`make web`); on wide windows the list and the picked event or playlist sit side by side |
+| **Free vs Paid** | Two offers; creating playlists, location licenses and more than three events need Premium, one back-end guard decides |
+| **Offline mode** | Cached events and playlists, downloaded previews, playlist edits queued in an outbox and replayed idempotently on reconnect |
+| **iBeacon** | An event can be announced by a beacon; Android phones that come close show the event, its kind of music and its queue |
+
+Ideas not implemented:
 
 | Extension | What it would do |
 |-------|--------------|
-| **Web responsive** | The same Expo code exported to the web, list + detail side by side on large screens |
-| **Free vs Paid** | Two offers; the Playlist Editor and location licenses need the paid one, one back-end guard decides |
-| **Offline mode** | Cached events and playlists, downloaded previews, playlist edits queued in an outbox and replayed idempotently |
-| **iBeacon** | A beacon at a party pushes the event's details to phones that come close |
 | **QR join** | Scan a code to enter an event or a playlist |
 | **Synced playback** | Every phone in an event plays the current track at the same position |
 | **Live reactions** | Emoji floating over the track playing now |

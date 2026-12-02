@@ -12,6 +12,13 @@ The application is built around three features:
 
 Across all features, the application provides full authentication (email/password with validation and recovery, plus OAuth login and account linking), user profiles with granular visibility, integration with a music provider (Deezer) for search and playback, a documented REST API, and real-time synchronization across devices with proper conflict handling. Security matters: users only access their own data, every action is logged, and all secrets stay out of the repository.
 
+Four extensions are implemented on top of that:
+
+- **Web responsive** — the same code exported to the web (`make web`). On windows at least 1024 px wide the Events and Playlists tabs show the list and the picked item side by side.
+- **Free vs Paid** — two offers, switched from Profile > Plan (the checkout is a demonstration: no payment is taken). Creating playlists, location licenses and more than three events need Premium; editing playlists shared with you and voting stay free. One server-side guard decides and answers `403 PREMIUM_REQUIRED`, which opens the offers in the app. Downgrading keeps existing data.
+- **Offline mode** — events and playlists already seen stay readable offline (stored for 7 days). Playlist edits made offline go to an outbox shown on screen and are replayed in order on reconnect; each carries an `Idempotency-Key`, so a replay never applies twice. Previews of a playlist can be downloaded to play without a connection. Votes need a connection.
+- **iBeacon** — an event can carry a kind of music and a beacon identity (UUID, major, minor). With "Find events nearby" on in Settings, an Android phone in the foreground that picks up the beacon shows the event, what is playing and how many tracks wait (`GET /events/nearby`).
+
 ## Stack
 
 | Layer | Technology | Why |
@@ -102,13 +109,14 @@ To open the app:
 
 - **Expo Go**: run `make dev` (or `make mobile` when the API runs in Docker) and scan the QR code with Expo Go, or press `a` for an Android emulator.
 - **Development build** (needed for social login): install it once (see below), then run `make mobile-dev` and press `a`, or scan its QR code with the phone's camera. Over USB, `adb reverse tcp:3000 tcp:3000` lets the app reach the API on `localhost`; over Wi-Fi, set the machine's LAN IP in **Settings**.
+- **Web build**: `make web` exports the web app and serves it on `http://localhost:8081` (keep that origin in `CORS_ORIGINS`). The backend address can be changed in Settings.
 - **Browser preview**: `npm -w @music-room/mobile run web` (with the `.env` values loaded, as the Make targets do), or press `w` in a running Expo server, then open `http://localhost:8081`. It is a development preview of the same code, with the limitations listed at the end of this file.
 
 `make seed` creates four verified accounts, all with the password `musicroom1`: `alice@musicroom.local`, `bob@musicroom.local`, `carol@musicroom.local` and `dave@musicroom.local`. Alice is friends with Bob and Carol, Dave has a pending request to Alice. Alice owns the event "Friday party" (Bob invited) and the playlist "Road trip" (Bob is a member, only members edit).
 
 ### The app
 
-The app follows one design language on Android and iOS: platform system type on a fixed scale, a near-black or white ground that follows the system appearance, one violet accent kept for what can be pressed, the user's own marks (their vote, their avatar) and live progress, and native icons (SF Symbols on iOS, Material Symbols on Android and web, through `expo-symbols`). Each tab has a large title with its actions (new event or playlist, settings). On windows at least 600 dp wide (tablets) a navigation rail replaces the tab bar, the mini player becomes a full-width bar and the content is a centred column.
+The app follows one design language on Android and iOS: platform system type on a fixed scale, a near-black or white ground that follows the system appearance, one violet accent kept for what can be pressed, the user's own marks (their vote, their avatar) and live progress, and native icons (SF Symbols on iOS, Material Symbols on Android and web, through `expo-symbols`). Each tab has a large title with its actions (new event or playlist, settings). On windows at least 600 dp wide (tablets) a navigation rail replaces the tab bar, the mini player becomes a full-width bar and the content is a centred column. From 1024 dp (desktop browsers, landscape tablets) the Events and Playlists tabs show the list and the picked item side by side.
 
 The app has five tabs:
 
@@ -168,6 +176,7 @@ make lint      # eslint + prettier check + type check
 make format    # fix formatting
 make docs      # export docs/openapi.json (database up)
 make mobile          # Expo dev server for Expo Go
+make web             # export the web app and serve it on port 8081
 make mobile-dev      # Expo dev server for an installed development build
 make mobile-android  # development build on an Android device or emulator
 make mobile-ios      # development build on an iPhone (macOS + Xcode)
@@ -222,7 +231,7 @@ apps/
       lib/             small helpers (tokens, cache, distance, limits, social verifiers)
       mail/            mail sender
       modules/         health, auth, social, me, users, friends, catalog,
-                       events, playlists, devices (routes and service),
+                       events, playlists, devices, plans (routes and service),
                        realtime (Socket.IO server)
     scripts/           OpenAPI export, load test data
     test/              integration, socket and concurrency tests
@@ -251,6 +260,8 @@ docs/                  OpenAPI file, Socket.IO contract, security notes, load te
 - Losing access (invitation withdrawn, resource made private, control revoked or expired) removes the user from the live room at once.
 - Every action is stored in an action log with user, platform, device and app version. Rows are written in batches from a bounded buffer.
 - Secrets live only in `.env`; none are committed.
+- Plan limits are enforced by the server only; the event cap holds under parallel requests (one lock per user).
+- Replayed playlist edits are recognised by their idempotency key and applied once.
 
 Details are in `docs/SECURITY.md`.
 
@@ -266,3 +277,6 @@ Details are in `docs/SECURITY.md`.
 - On the remote, next and previous act on a playlist being played in order; they do nothing on a single track or an event.
 - An event queue holds at most 200 waiting tracks, a playlist 500.
 - Social login does not work in Expo Go: it needs the development build.
+- The Premium checkout is a demonstration: switching plan takes no payment.
+- Offline data (events, playlists, the outbox and downloaded previews) is stored on the phone unencrypted; it is wiped on log out. Votes and event changes are not queued offline.
+- Beacon scanning works on Android only, with the app in the foreground: iOS hides iBeacons from Bluetooth scans unless the app uses Core Location region monitoring, which is not implemented. It needs the development build (native Bluetooth module).
