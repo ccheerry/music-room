@@ -1,7 +1,9 @@
-import type { EventState, QueueEntry } from '@music-room/shared';
-import { useQuery } from '@tanstack/react-query';
+import type { EventDetail, EventState, QueueEntry } from '@music-room/shared';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useCallback, useContext, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { errorMessage } from '@/api/errors';
 import { eventKeys, getEvent, getEventState, skipTrack, unvote, vote } from '@/api/events';
@@ -11,14 +13,52 @@ import { QueryStatus } from '@/components/query-status';
 import { Screen } from '@/components/screen';
 import { Section } from '@/components/section';
 import { ThemedText } from '@/components/themed-text';
+import { Spacing } from '@/constants/theme';
+import { ActionError } from '@/features/events/action-error';
 import { EventQueue } from '@/features/events/event-queue';
 import { LICENSE_LABELS } from '@/features/events/labels';
 import { currentCoords } from '@/features/events/location';
-import { NowPlayingCard } from '@/features/events/now-playing';
+import { NowPlaying } from '@/features/events/now-playing';
 import { useEventPlayback } from '@/features/events/use-event-playback';
 import { useOnline } from '@/features/offline/online';
+import { useTheme } from '@/hooks/use-theme';
 import { ConnectionBanner } from '@/realtime/connection-banner';
 import { useRoom } from '@/realtime/use-room';
+
+const FOLLOW_ONLY = 'You can still follow the queue.';
+
+const when = (iso: string) =>
+	new Date(iso).toLocaleString(undefined, {
+		weekday: 'short',
+		hour: 'numeric',
+		minute: '2-digit',
+	});
+
+// Who may vote here, said where it matters: why a guest cannot, or what a vote checks.
+export function votingNote(event: EventDetail, now = Date.now()): string | null {
+	if (event.isOwner) return null;
+	if (event.canVote) {
+		return event.voteLicense === 'LOCATION' ? 'Your location is checked when you vote.' : null;
+	}
+	if (event.voteLicense === 'INVITED') {
+		return `Only people the host invited can vote. ${FOLLOW_ONLY}`;
+	}
+	if (event.voteLicense === 'LOCATION' && event.zone) {
+		if (now < Date.parse(event.zone.startsAt)) {
+			return `Voting opens ${when(event.zone.startsAt)}, for people at the place.`;
+		}
+		return `Voting ended ${when(event.zone.endsAt)}. ${FOLLOW_ONLY}`;
+	}
+	return 'You can follow this event but not vote.';
+}
+
+// The server starts a suggestion at once when the event is idle, on the owner's phone.
+export function idleHint(event: EventDetail): string {
+	const then = 'Then the most voted track plays next.';
+	if (event.isOwner) return `Suggest a track: it starts right away on this phone. ${then}`;
+	if (event.canVote) return `Suggest a track: it starts right away on the host's phone. ${then}`;
+	return `When someone suggests a track, it starts on the host's phone. ${then}`;
+}
 
 export default function EventScreen() {
 	const { id } = useLocalSearchParams<{ id: string }>();
@@ -29,12 +69,8 @@ export default function EventScreen() {
 export function EventView({ id, embedded }: { id: string; embedded?: boolean }) {
 	const event = useQuery({ queryKey: eventKeys.detail(id), queryFn: () => getEvent(id) });
 	const state = useQuery({ queryKey: eventKeys.state(id), queryFn: () => getEventState(id) });
-	const myVotes = useQuery<string[]>({
-		queryKey: eventKeys.votes(id),
-		queryFn: () => [],
-		staleTime: Infinity,
-	});
-	const [error, setError] = useState<string | null>(null);
+	// Never fetched on its own: every state answer writes it, so a refresh keeps it right.
+	const myVotes = useQuery<string[]>({ queryKey: eventKeys.votes(id), queryFn: skipToken });
 	// Votes must be live: offline the queue is shown read-only.
 	const online = useOnline();
 
@@ -48,22 +84,16 @@ export function EventView({ id, embedded }: { id: string; embedded?: boolean }) 
 	});
 	useEventPlayback(id, state.data, !!event.data?.isOwner);
 
-	const run = async (action: () => Promise<unknown>) => {
-		setError(null);
-		try {
-			await action();
-		} catch (err) {
-			setError(errorMessage(err));
-		}
-	};
-
 	const needsCoords = event.data?.voteLicense === 'LOCATION' && !event.data.isOwner;
-	const onVote = (entry: QueueEntry, voted: boolean) =>
-		run(async () =>
+	// Stable, so queue rows only re-render when their own entry changes.
+	// Rejects on failure: the queue row shows the error.
+	const onVote = useCallback(
+		async (entry: QueueEntry, voted: boolean) =>
 			voted
 				? unvote(id, entry.id)
 				: vote(id, entry.id, needsCoords ? await currentCoords() : undefined),
-		);
+		[id, needsCoords],
+	);
 
 	if (!event.data) {
 		return (
@@ -74,6 +104,7 @@ export function EventView({ id, embedded }: { id: string; embedded?: boolean }) 
 	}
 
 	const e = event.data;
+	const note = votingNote(e);
 	const editButton = e.isOwner ? (
 		<IconButton
 			icon="edit"
@@ -81,65 +112,150 @@ export function EventView({ id, embedded }: { id: string; embedded?: boolean }) 
 			onPress={() => router.push({ pathname: '/event/[id]/edit', params: { id } })}
 		/>
 	) : undefined;
+
 	return (
-		<Screen title={embedded ? e.name : undefined} action={embedded ? editButton : undefined}>
-			{!embedded && (
-				<Stack.Screen options={{ title: e.name, headerRight: () => editButton }} />
-			)}
-			<ConnectionBanner syncedAt={state.dataUpdatedAt || undefined} />
-			{e && (
+		<View style={styles.page}>
+			<Screen
+				title={embedded ? e.name : undefined}
+				action={embedded ? editButton : undefined}
+			>
+				{!embedded && (
+					<Stack.Screen options={{ title: e.name, headerRight: () => editButton }} />
+				)}
+				<ConnectionBanner syncedAt={state.dataUpdatedAt || undefined} />
 				<ThemedText type="small" themeColor="textSecondary">
 					{e.isOwner ? 'Your event' : `By ${e.owner.displayName}`} ·{' '}
 					{e.genre ? `${e.genre} · ` : ''}
 					{LICENSE_LABELS[e.voteLicense]}
-					{e.isOwner ? ' · this phone plays the music' : ''}
 				</ThemedText>
-			)}
-			<Section title="Now playing">
-				<NowPlayingCard
-					current={state.data?.current ?? null}
-					action={
-						e?.canSkip && (
-							<IconButton
-								icon="next"
-								label="Skip track"
-								size={26}
-								onPress={() =>
-									run(() => skipTrack(id, state.data?.current?.entryId ?? null))
-								}
-							/>
-						)
-					}
-				/>
-			</Section>
-			{e?.canVote && !online ? (
-				<ThemedText themeColor="textSecondary">
-					Voting needs a connection: votes count only when the server receives them.
-				</ThemedText>
-			) : e?.canVote ? (
-				<Button
-					label="Suggest a track"
-					icon="add"
-					onPress={() => router.push({ pathname: '/event/[id]/suggest', params: { id } })}
-				/>
-			) : (
-				e && (
-					<ThemedText themeColor="textSecondary">
-						You can follow this event but not vote.
-					</ThemedText>
-				)
-			)}
-			{error && <ThemedText themeColor="danger">{error}</ThemedText>}
-			<Section title="Up next">
-				{state.data && (
-					<EventQueue
-						queue={state.data.queue}
-						myVotes={myVotes.data ?? []}
-						canVote={!!e?.canVote && online}
-						onVote={onVote}
+				<Section title="Now playing">
+					<NowPlayingBlock
+						id={id}
+						current={state.data?.current ?? null}
+						idleHint={idleHint(e)}
+						canSkip={e.canSkip}
 					/>
-				)}
-			</Section>
-		</Screen>
+					{e.isOwner && (
+						<ThemedText type="small" themeColor="textSecondary" style={styles.center}>
+							This phone plays the music. Keep this event open.
+						</ThemedText>
+					)}
+				</Section>
+				{note && <ThemedText themeColor="textSecondary">{note}</ThemedText>}
+				<Section title="Up next">
+					{state.data && (
+						<EventQueue
+							queue={state.data.queue}
+							myVotes={myVotes.data ?? []}
+							canVote={e.canVote && online}
+							onVote={onVote}
+						/>
+					)}
+				</Section>
+			</Screen>
+			{e.canVote && <SuggestBar id={id} online={online} />}
+		</View>
 	);
 }
+
+type NowPlayingBlockProps = {
+	id: string;
+	current: EventState['current'];
+	idleHint: string;
+	canSkip: boolean;
+};
+
+// Now playing with the skip control of the owner (or a delegate) and its own error.
+function NowPlayingBlock({ id, current, idleHint: hint, canSkip }: NowPlayingBlockProps) {
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const inFlight = useRef(false);
+
+	const skip = async () => {
+		if (inFlight.current) return;
+		inFlight.current = true;
+		setBusy(true);
+		setError(null);
+		try {
+			await skipTrack(id, current?.entryId ?? null);
+		} catch (err) {
+			setError(errorMessage(err));
+		} finally {
+			inFlight.current = false;
+			setBusy(false);
+		}
+	};
+
+	return (
+		<>
+			<NowPlaying
+				current={current}
+				idleHint={hint}
+				action={
+					canSkip && (
+						<IconButton
+							icon="next"
+							label="Skip track"
+							size={26}
+							disabled={busy}
+							onPress={() => void skip()}
+						/>
+					)
+				}
+			/>
+			<ActionError message={error} style={styles.center} />
+		</>
+	);
+}
+
+// Bottom-anchored, in thumb reach, outside the scroll.
+function SuggestBar({ id, online }: { id: string; online: boolean }) {
+	const theme = useTheme();
+	// Read from context: unit tests render screens without a provider.
+	const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
+	return (
+		<View
+			style={[
+				styles.bar,
+				{
+					backgroundColor: theme.background,
+					borderTopColor: theme.separator,
+					paddingBottom: Math.max(bottomInset, Spacing.three),
+				},
+			]}
+		>
+			<View style={styles.barContent}>
+				{online ? (
+					<Button
+						label="Suggest a track"
+						icon="add"
+						onPress={() =>
+							router.push({ pathname: '/event/[id]/suggest', params: { id } })
+						}
+					/>
+				) : (
+					<ThemedText
+						type="small"
+						themeColor="textSecondary"
+						accessibilityLiveRegion="polite"
+						style={styles.center}
+					>
+						Voting needs a connection: votes count only when the server receives them.
+					</ThemedText>
+				)}
+			</View>
+		</View>
+	);
+}
+
+const styles = StyleSheet.create({
+	page: { flex: 1 },
+	center: { textAlign: 'center' },
+	bar: {
+		borderTopWidth: StyleSheet.hairlineWidth,
+		paddingHorizontal: Spacing.three,
+		paddingTop: Spacing.two,
+	},
+	// Same readable column as the page above it.
+	barContent: { alignSelf: 'center', maxWidth: 720, width: '100%' },
+});

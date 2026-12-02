@@ -1,12 +1,6 @@
-import {
-	Beacon,
-	type EventDetail,
-	type VoteLicense,
-	type Visibility,
-	type VoteZone,
-} from '@music-room/shared';
+import type { Beacon, EventDetail, VoteLicense, Visibility, VoteZone } from '@music-room/shared';
 import { randomUUID } from 'expo-crypto';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { errorMessage } from '@/api/errors';
@@ -15,9 +9,23 @@ import { Options } from '@/components/options';
 import { Input } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
+import { BeaconIdentity, type BeaconText } from '@/features/events/beacon-identity';
+import { checkEventForm } from '@/features/events/event-form-checks';
 import { LICENSE_LABELS, VISIBILITY_LABELS } from '@/features/events/labels';
 import { currentCoords } from '@/features/events/location';
+import { PresetRow } from '@/features/events/preset-row';
 import { mapAvailable, ZoneMap } from '@/features/events/zone-map';
+import {
+	DEFAULT_HOURS,
+	DEFAULT_RADIUS,
+	endOf,
+	formatHours,
+	formatRadius,
+	HOURS_PRESETS,
+	hoursOf,
+	RADIUS_PRESETS,
+	withCurrent,
+} from '@/features/events/zone-presets';
 import { openPaywall } from '@/features/plans/paywall';
 
 export type EventFormValues = {
@@ -30,7 +38,8 @@ export type EventFormValues = {
 };
 
 const BEACON_CHOICES = { OFF: 'No beacon', ON: 'Announce it with a beacon nearby' };
-const randomPart = () => Math.floor(Math.random() * 65536);
+const randomPart = () => String(Math.floor(Math.random() * 65536));
+const isOver = (zone: VoteZone) => Date.parse(zone.endsAt) <= Date.now();
 
 type EventFormProps = {
 	initial?: EventDetail;
@@ -38,32 +47,58 @@ type EventFormProps = {
 	onSubmit: (values: EventFormValues) => Promise<void>;
 };
 
-// Length of the voting window, in hours.
-const hoursOf = (zone: VoteZone) =>
-	Math.round(((Date.parse(zone.endsAt) - Date.parse(zone.startsAt)) / 3600000) * 100) / 100;
+function FieldError({ message }: { message?: string }) {
+	if (!message) return null;
+	return (
+		<ThemedText type="small" themeColor="danger">
+			{message}
+		</ThemedText>
+	);
+}
 
 export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
 	const [name, setName] = useState(initial?.name ?? '');
+	const [nameTouched, setNameTouched] = useState(false);
 	const [visibility, setVisibility] = useState<Visibility>(initial?.visibility ?? 'PUBLIC');
 	const [license, setLicense] = useState<VoteLicense>(initial?.voteLicense ?? 'EVERYONE');
 	const [place, setPlace] = useState(
 		initial?.zone ? { lat: initial.zone.lat, lng: initial.zone.lng } : null,
 	);
-	const [radius, setRadius] = useState(String(initial?.zone?.radiusM ?? 200));
-	const [hours, setHours] = useState(initial?.zone ? String(hoursOf(initial.zone)) : '4');
+	const [radiusM, setRadiusM] = useState(initial?.zone?.radiusM ?? DEFAULT_RADIUS);
+	const [hours, setHours] = useState(initial?.zone ? hoursOf(initial.zone) : DEFAULT_HOURS);
 	const [genre, setGenre] = useState(initial?.genre ?? '');
 	const [beaconOn, setBeaconOn] = useState<'ON' | 'OFF'>(initial?.beacon ? 'ON' : 'OFF');
-	const [uuid, setUuid] = useState(initial?.beacon?.uuid ?? '');
-	const [major, setMajor] = useState(String(initial?.beacon?.major ?? ''));
-	const [minor, setMinor] = useState(String(initial?.beacon?.minor ?? ''));
+	const [beacon, setBeacon] = useState<BeaconText>({
+		uuid: initial?.beacon?.uuid ?? '',
+		major: String(initial?.beacon?.major ?? ''),
+		minor: String(initial?.beacon?.minor ?? ''),
+	});
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
+	// The state update lands after a second quick tap; the ref does not.
+	const inFlight = useRef(false);
 
-	const newBeacon = () => {
-		setUuid(randomUUID());
-		setMajor(String(randomPart()));
-		setMinor(String(randomPart()));
-	};
+	// Choices offered stay those of the loaded event, so picking a preset keeps its own value listed.
+	const [radiusChoices] = useState(() => withCurrent(RADIUS_PRESETS, radiusM));
+	const [hoursChoices] = useState(() => withCurrent(HOURS_PRESETS, hours));
+
+	// An open or upcoming window whose length is untouched is sent back as it is.
+	const keepsWindow = !!initial?.zone && hours === hoursOf(initial.zone) && !isOver(initial.zone);
+	const errors = checkEventForm({
+		name,
+		genre,
+		license,
+		place,
+		radiusM,
+		hours,
+		keepsWindow,
+		beaconOn: beaconOn === 'ON',
+		...beacon,
+	});
+	const valid = Object.keys(errors).length === 0;
+
+	const newBeacon = () =>
+		setBeacon({ uuid: randomUUID(), major: randomPart(), minor: randomPart() });
 
 	const locate = async () => {
 		setError(null);
@@ -74,47 +109,43 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
 		}
 	};
 
+	const zoneOf = (): VoteZone | null => {
+		if (license !== 'LOCATION' || !place) return null;
+		if (keepsWindow && initial?.zone) {
+			const { startsAt, endsAt } = initial.zone;
+			return { ...place, radiusM, startsAt, endsAt };
+		}
+		// A new length, or an ended window opened again: an upcoming start is kept, else now.
+		const start = initial?.zone?.startsAt;
+		const startsAt = start && Date.parse(start) > Date.now() ? start : new Date().toISOString();
+		return { ...place, radiusM, startsAt, endsAt: endOf(startsAt, hours) };
+	};
+
 	const submit = async () => {
+		if (!valid || inFlight.current) return;
+		inFlight.current = true;
 		setError(null);
-		let zone: VoteZone | null = null;
-		if (license === 'LOCATION') {
-			const radiusM = Number(radius);
-			const duration = Number(hours);
-			if (!place) return setError('Set the place first');
-			if (!Number.isInteger(radiusM) || radiusM < 10 || radiusM > 50000) {
-				return setError('Radius: a whole number of metres between 10 and 50000');
-			}
-			if (!(duration > 0 && duration <= 72))
-				return setError('Duration: between 0 and 72 hours');
-			const start = initial?.zone?.startsAt ?? new Date().toISOString();
-			const end = new Date(Date.parse(start) + duration * 3600 * 1000).toISOString();
-			zone = { ...place, radiusM, startsAt: start, endsAt: end };
-		}
-		let beacon: Beacon | null = null;
-		if (beaconOn === 'ON') {
-			const parsed = Beacon.safeParse({
-				uuid: uuid.trim().toLowerCase(),
-				major: Number(major),
-				minor: Number(minor),
-			});
-			if (!parsed.success || major === '' || minor === '') {
-				return setError('Beacon: a UUID, and major and minor between 0 and 65535');
-			}
-			beacon = parsed.data;
-		}
 		setBusy(true);
 		try {
 			await onSubmit({
 				name: name.trim(),
 				visibility,
 				voteLicense: license,
-				zone,
+				zone: zoneOf(),
 				genre: genre.trim(),
-				beacon,
+				beacon:
+					beaconOn === 'ON'
+						? {
+								uuid: beacon.uuid.trim().toLowerCase(),
+								major: Number(beacon.major),
+								minor: Number(beacon.minor),
+							}
+						: null,
 			});
 		} catch (err) {
 			if (!openPaywall(err)) setError(errorMessage(err));
 		} finally {
+			inFlight.current = false;
 			setBusy(false);
 		}
 	};
@@ -128,9 +159,14 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
 				<Input
 					accessibilityLabel="Event name"
 					value={name}
-					onChangeText={setName}
+					onChangeText={(text) => {
+						setName(text);
+						setNameTouched(true);
+					}}
+					onBlur={() => setNameTouched(true)}
 					autoCapitalize="sentences"
 				/>
+				<FieldError message={nameTouched ? errors.name : undefined} />
 			</View>
 			<Options
 				label="Who can see it"
@@ -145,39 +181,39 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
 				onChange={setLicense}
 			/>
 			{license === 'LOCATION' && (
-				<View style={styles.group}>
-					<ThemedText type="small" themeColor="textSecondary">
-						{place
-							? `Place: ${place.lat.toFixed(5)}, ${place.lng.toFixed(5)}`
-							: mapAvailable
-								? 'Tap the map to place the venue, or use your position.'
-								: 'Stand at the venue and set the place from your position.'}
-					</ThemedText>
-					{mapAvailable && (
-						<ZoneMap
-							place={place}
-							radiusM={Math.max(0, Number(radius) || 0)}
-							onChange={setPlace}
+				<View style={styles.zone}>
+					<View style={styles.group}>
+						<ThemedText type="small" themeColor="textSecondary">
+							{place
+								? `Place: ${place.lat.toFixed(5)}, ${place.lng.toFixed(5)}`
+								: mapAvailable
+									? 'Tap the map to place the venue, or use your position.'
+									: 'Stand at the venue and set the place from your position.'}
+						</ThemedText>
+						{mapAvailable && (
+							<ZoneMap place={place} radiusM={radiusM} onChange={setPlace} />
+						)}
+						<Button
+							label="Use my current position"
+							variant="secondary"
+							onPress={locate}
 						/>
-					)}
-					<Button label="Use my current position" variant="secondary" onPress={locate} />
-					<ThemedText type="smallBold" themeColor="textSecondary">
-						Radius (metres)
-					</ThemedText>
-					<Input
-						accessibilityLabel="Radius in metres"
-						value={radius}
-						onChangeText={setRadius}
-						inputMode="numeric"
+					</View>
+					<PresetRow
+						label="Vote radius"
+						value={radiusM}
+						choices={radiusChoices}
+						format={formatRadius}
+						onChange={setRadiusM}
+						error={errors.radius}
 					/>
-					<ThemedText type="smallBold" themeColor="textSecondary">
-						Voting open for (hours)
-					</ThemedText>
-					<Input
-						accessibilityLabel="Voting hours"
+					<PresetRow
+						label="Voting open for"
 						value={hours}
-						onChangeText={setHours}
-						inputMode="decimal"
+						choices={hoursChoices}
+						format={formatHours}
+						onChange={setHours}
+						error={errors.hours}
 					/>
 				</View>
 			)}
@@ -192,6 +228,7 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
 					placeholder="Electro, jazz, reggae…"
 					autoCapitalize="sentences"
 				/>
+				<FieldError message={errors.genre} />
 			</View>
 			<Options
 				label="Beacon"
@@ -199,63 +236,30 @@ export function EventForm({ initial, submitLabel, onSubmit }: EventFormProps) {
 				options={BEACON_CHOICES}
 				onChange={(value) => {
 					setBeaconOn(value);
-					if (value === 'ON' && !uuid) newBeacon();
+					if (value === 'ON' && !beacon.uuid) newBeacon();
 				}}
 			/>
 			{beaconOn === 'ON' && (
 				<View style={styles.group}>
 					<ThemedText type="small" themeColor="textSecondary">
 						Phones running Music Room near the beacon are told about the event. Set an
-						iBeacon, or a beacon app on a spare phone, to these values.
+						iBeacon, or a beacon app on a spare phone, to the identity below.
 					</ThemedText>
-					<ThemedText type="smallBold" themeColor="textSecondary">
-						UUID
-					</ThemedText>
-					<Input
-						accessibilityLabel="Beacon UUID"
-						value={uuid}
-						onChangeText={setUuid}
-						autoCapitalize="none"
+					<BeaconIdentity
+						value={beacon}
+						errors={errors}
+						onChange={setBeacon}
+						onRenew={newBeacon}
 					/>
-					<View style={styles.pair}>
-						<View style={styles.flex}>
-							<ThemedText type="smallBold" themeColor="textSecondary">
-								Major
-							</ThemedText>
-							<Input
-								accessibilityLabel="Beacon major"
-								value={major}
-								onChangeText={setMajor}
-								inputMode="numeric"
-							/>
-						</View>
-						<View style={styles.flex}>
-							<ThemedText type="smallBold" themeColor="textSecondary">
-								Minor
-							</ThemedText>
-							<Input
-								accessibilityLabel="Beacon minor"
-								value={minor}
-								onChangeText={setMinor}
-								inputMode="numeric"
-							/>
-						</View>
-					</View>
-					<Button label="New beacon identity" variant="secondary" onPress={newBeacon} />
 				</View>
 			)}
 			{error && <ThemedText themeColor="danger">{error}</ThemedText>}
-			<Button
-				label={submitLabel}
-				onPress={submit}
-				disabled={busy || name.trim().length === 0}
-			/>
+			<Button label={submitLabel} onPress={() => void submit()} disabled={busy || !valid} />
 		</>
 	);
 }
 
 const styles = StyleSheet.create({
 	group: { gap: Spacing.one },
-	pair: { flexDirection: 'row', gap: Spacing.two },
-	flex: { flex: 1 },
+	zone: { gap: Spacing.three },
 });

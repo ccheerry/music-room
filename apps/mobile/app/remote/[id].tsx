@@ -1,7 +1,13 @@
 import type { Ack, DeviceAction, DeviceStatus } from '@music-room/shared';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import {
+	type AccessibilityActionEvent,
+	AccessibilityInfo,
+	Platform,
+	StyleSheet,
+	View,
+} from 'react-native';
 
 import { IconButton } from '@/components/icon-button';
 import { Screen } from '@/components/screen';
@@ -14,10 +20,27 @@ import { ConnectionBanner } from '@/realtime/connection-banner';
 import { getSocket } from '@/realtime/socket';
 import { useRoom } from '@/realtime/use-room';
 
+// A command not acknowledged by then is given up.
+const ANSWER_MS = 5000;
+
+const VOLUME_ACTIONS = [
+	{ name: 'increment', label: 'Raise volume' },
+	{ name: 'decrement', label: 'Lower volume' },
+];
+
 export default function RemoteScreen() {
 	const { id, name } = useLocalSearchParams<{ id: string; name?: string }>();
 	const [status, setStatus] = useState<DeviceStatus | null>(null);
 	const [error, setError] = useState<string | null>(null);
+	// The command waiting for its answer; its control stays disabled meanwhile.
+	const [pending, setPending] = useState<DeviceAction | null>(null);
+	// Only the answer to the latest command may settle it.
+	const seq = useRef(0);
+
+	// Android and web read the live region; iOS needs an explicit announcement.
+	useEffect(() => {
+		if (error && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(error);
+	}, [error]);
 
 	useRoom({
 		kind: 'remote',
@@ -29,20 +52,36 @@ export default function RemoteScreen() {
 	});
 
 	const send = (action: DeviceAction, value?: number) => {
-		setError(null);
 		const socket = getSocket();
-		if (!socket) return setError('Not connected');
-		socket.emit(
-			'device:command',
-			{ deviceId: id, action, trackId: status?.track?.id ?? null, value },
-			(ack: Ack) => {
-				if (!ack.ok) setError(ack.error.message);
-			},
-		);
+		// A buffered command would run late, after the user moved on.
+		if (!socket?.connected) return setError('Not connected');
+		const mine = ++seq.current;
+		setError(null);
+		setPending(action);
+		socket
+			.timeout(ANSWER_MS)
+			.emit(
+				'device:command',
+				{ deviceId: id, action, trackId: status?.track?.id ?? null, value },
+				(err: Error | null, ack?: Ack) => {
+					if (seq.current !== mine) return;
+					setPending(null);
+					if (err || !ack) return setError('No answer from the device');
+					setError(ack.ok ? null : ack.error.message);
+				},
+			);
 	};
 
 	const theme = useTheme();
 	const volume = status?.volume ?? 1;
+	const lower = () => send('volume', Math.max(0, volume - VOLUME_STEP));
+	const raise = () => send('volume', Math.min(1, volume + VOLUME_STEP));
+	const onVolumeAction = ({ nativeEvent }: AccessibilityActionEvent) => {
+		if (pending) return;
+		if (nativeEvent.actionName === 'increment') raise();
+		if (nativeEvent.actionName === 'decrement') lower();
+	};
+	const play = status?.playing ? 'pause' : 'play';
 	return (
 		<Screen>
 			<Stack.Screen options={{ title: name ?? 'Remote' }} />
@@ -67,23 +106,45 @@ export default function RemoteScreen() {
 				)}
 			</View>
 			<View style={styles.row}>
-				<IconButton icon="prev" label="Prev" size={30} onPress={() => send('prev')} />
 				<IconButton
-					icon={status?.playing ? 'pause' : 'play'}
+					icon="prev"
+					label="Previous track"
+					size={30}
+					disabled={pending === 'prev'}
+					onPress={() => send('prev')}
+				/>
+				<IconButton
+					icon={play}
 					label={status?.playing ? 'Pause' : 'Play'}
 					filled
 					size={32}
-					onPress={() => send(status?.playing ? 'pause' : 'play')}
+					disabled={pending === 'play' || pending === 'pause'}
+					onPress={() => send(play)}
 				/>
-				<IconButton icon="next" label="Next" size={30} onPress={() => send('next')} />
+				<IconButton
+					icon="next"
+					label="Next track"
+					size={30}
+					disabled={pending === 'next'}
+					onPress={() => send('next')}
+				/>
 			</View>
 			<View style={[styles.volume, { backgroundColor: theme.backgroundElement }]}>
 				<IconButton
 					icon="volumeDown"
-					label="Volume -"
-					onPress={() => send('volume', Math.max(0, volume - VOLUME_STEP))}
+					label="Lower volume"
+					disabled={pending === 'volume'}
+					onPress={lower}
 				/>
-				<View style={[styles.level, { backgroundColor: theme.backgroundSelected }]}>
+				<View
+					accessible
+					accessibilityRole="adjustable"
+					accessibilityLabel="Volume"
+					accessibilityValue={{ min: 0, max: 100, now: Math.round(volume * 100) }}
+					accessibilityActions={VOLUME_ACTIONS}
+					onAccessibilityAction={onVolumeAction}
+					style={[styles.level, { backgroundColor: theme.backgroundSelected }]}
+				>
 					<View
 						style={[
 							styles.fill,
@@ -91,16 +152,25 @@ export default function RemoteScreen() {
 						]}
 					/>
 				</View>
-				<ThemedText type="smallBold" style={[styles.percent, tabular]}>
+				<ThemedText
+					type="smallBold"
+					// Read as the adjustable's value instead.
+					importantForAccessibility="no"
+					accessibilityElementsHidden
+					style={[styles.percent, tabular]}
+				>
 					{Math.round(volume * 100)}%
 				</ThemedText>
 				<IconButton
 					icon="volumeUp"
-					label="Volume +"
-					onPress={() => send('volume', Math.min(1, volume + VOLUME_STEP))}
+					label="Raise volume"
+					disabled={pending === 'volume'}
+					onPress={raise}
 				/>
 			</View>
-			{error && <ThemedText themeColor="danger">{error}</ThemedText>}
+			<View accessibilityLiveRegion="polite">
+				{error && <ThemedText themeColor="danger">{error}</ThemedText>}
+			</View>
 		</Screen>
 	);
 }

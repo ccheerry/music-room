@@ -21,6 +21,8 @@ export const eventKeys = {
 	detail: (id: string) => ['events', id] as const,
 	state: (id: string) => ['events', id, 'state'] as const,
 	votes: (id: string) => ['events', id, 'votes'] as const,
+	// Version of the answer my votes were last taken from.
+	votesVersion: (id: string) => ['events', id, 'votes', 'version'] as const,
 	invites: (id: string) => ['events', id, 'invites'] as const,
 };
 
@@ -59,8 +61,14 @@ export async function deleteEvent(id: string) {
 }
 
 // The shared state goes to its own cache entry (patched by broadcasts), my votes to another.
+// Each is replaced only by a newer answer: vote and unvote replies may arrive out of order.
+// My votes keep their own version, as broadcasts move the state on without them.
 function store(id: string, { myVotes, ...state }: EventStateForUser): EventState {
-	queryClient.setQueryData(eventKeys.votes(id), myVotes);
+	const votesVersion = queryClient.getQueryData<number>(eventKeys.votesVersion(id));
+	if (votesVersion === undefined || state.version >= votesVersion) {
+		queryClient.setQueryData(eventKeys.votesVersion(id), state.version);
+		queryClient.setQueryData(eventKeys.votes(id), myVotes);
+	}
 	const cached = queryClient.getQueryData<EventState>(eventKeys.state(id));
 	if (!cached || state.version >= cached.version)
 		queryClient.setQueryData(eventKeys.state(id), state);

@@ -1,17 +1,25 @@
 import type { QueueEntry } from '@music-room/shared';
-import { StyleSheet } from 'react-native';
+import { memo, useRef, useState } from 'react';
+import { ActivityIndicator, StyleSheet } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 
+import { errorMessage } from '@/api/errors';
 import { Button } from '@/components/button';
 import { ThemedText } from '@/components/themed-text';
-import { tabular } from '@/constants/theme';
+import { Spacing, tabular } from '@/constants/theme';
 import { TrackRow } from '@/features/catalog/track-row';
+import { ActionError } from '@/features/events/action-error';
+import { useTheme } from '@/hooks/use-theme';
+
+// Rank column + gap + cover + gap of a TrackRow: errors line up under the title.
+const ERROR_INDENT = 28 + 12 + 48 + 12;
 
 type EventQueueProps = {
 	queue: QueueEntry[];
 	myVotes: string[];
 	canVote: boolean;
-	onVote: (entry: QueueEntry, voted: boolean) => void;
+	// Settles when the server has answered; a rejection is shown under the row.
+	onVote: (entry: QueueEntry, voted: boolean) => Promise<unknown>;
 };
 
 // Server-ranked queue; rows slide to their new place when the order changes.
@@ -19,44 +27,111 @@ export function EventQueue({ queue, myVotes, canVote, onVote }: EventQueueProps)
 	if (queue.length === 0) {
 		return (
 			<ThemedText themeColor="textSecondary" style={styles.empty}>
-				The queue is empty. Suggest a track!
+				{canVote ? 'The queue is empty. Suggest a track!' : 'The queue is empty.'}
 			</ThemedText>
 		);
 	}
-	return queue.map((entry, i) => {
-		const voted = myVotes.includes(entry.id);
-		const votes = `${entry.votes} vote${entry.votes === 1 ? '' : 's'}`;
-		return (
-			<Animated.View key={entry.id} layout={LinearTransition}>
-				<TrackRow
-					track={entry.track}
-					subtitle={`${entry.track.artist} · ${votes}`}
-					leading={
-						<ThemedText
-							type="headline"
-							themeColor={i === 0 ? undefined : 'textSecondary'}
-							style={[styles.rank, tabular]}
-						>
-							{i + 1}
-						</ThemedText>
-					}
-				>
-					{canVote && (
-						<Button
-							label={voted ? 'Voted' : 'Vote'}
-							icon={voted ? 'check' : 'vote'}
-							size="compact"
-							variant={voted ? 'primary' : 'secondary'}
-							onPress={() => onVote(entry, voted)}
-						/>
-					)}
-				</TrackRow>
-			</Animated.View>
-		);
-	});
+	// Keyed by entry: a row keeps its pending state and error while it moves.
+	return queue.map((entry, i) => (
+		<QueueRow
+			key={entry.id}
+			entry={entry}
+			rank={i + 1}
+			voted={myVotes.includes(entry.id)}
+			canVote={canVote}
+			onVote={onVote}
+		/>
+	));
 }
 
+type QueueRowProps = Omit<EventQueueProps, 'queue' | 'myVotes'> & {
+	entry: QueueEntry;
+	rank: number;
+	voted: boolean;
+};
+
+// Every broadcast brings new entry objects: a row re-renders only when what it shows changed.
+const sameRow = (a: QueueRowProps, b: QueueRowProps) =>
+	a.entry.id === b.entry.id &&
+	a.entry.votes === b.entry.votes &&
+	a.rank === b.rank &&
+	a.voted === b.voted &&
+	a.canVote === b.canVote &&
+	a.onVote === b.onVote;
+
+const QueueRow = memo(function QueueRow({ entry, rank, voted, canVote, onVote }: QueueRowProps) {
+	const theme = useTheme();
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	// The state update lands after a second quick tap; the ref does not.
+	const inFlight = useRef(false);
+	const leader = rank === 1;
+
+	const press = async () => {
+		if (inFlight.current) return;
+		inFlight.current = true;
+		setBusy(true);
+		setError(null);
+		try {
+			await onVote(entry, voted);
+		} catch (err) {
+			setError(errorMessage(err));
+		} finally {
+			inFlight.current = false;
+			setBusy(false);
+		}
+	};
+
+	return (
+		<Animated.View layout={LinearTransition}>
+			<TrackRow
+				track={entry.track}
+				leading={
+					<ThemedText
+						type={leader ? 'subtitle' : 'headline'}
+						themeColor={leader ? undefined : 'textSecondary'}
+						accessibilityLabel={leader ? 'Number 1, plays next' : `Number ${rank}`}
+						style={[styles.rank, tabular]}
+					>
+						{rank}
+					</ThemedText>
+				}
+			>
+				<ThemedText
+					type={leader ? 'headline' : 'default'}
+					themeColor={leader ? undefined : 'textSecondary'}
+					accessibilityLabel={`${entry.votes} vote${entry.votes === 1 ? '' : 's'}`}
+					style={[styles.votes, tabular]}
+				>
+					{entry.votes}
+				</ThemedText>
+				{canVote && (
+					<Button
+						label={voted ? 'Voted' : 'Vote'}
+						icon={voted ? 'check' : 'vote'}
+						leading={
+							busy ? (
+								<ActivityIndicator
+									size="small"
+									color={voted ? theme.onAccent : theme.text}
+								/>
+							) : undefined
+						}
+						size="compact"
+						variant={voted ? 'primary' : 'secondary'}
+						disabled={busy}
+						onPress={() => void press()}
+					/>
+				)}
+			</TrackRow>
+			<ActionError message={error} style={styles.error} />
+		</Animated.View>
+	);
+}, sameRow);
+
 const styles = StyleSheet.create({
-	rank: { minWidth: 22, textAlign: 'center' },
-	empty: { paddingVertical: 24, textAlign: 'center' },
+	rank: { minWidth: 28, textAlign: 'center' },
+	votes: { minWidth: 28, textAlign: 'right' },
+	empty: { paddingVertical: Spacing.four, textAlign: 'center' },
+	error: { marginLeft: ERROR_INDENT, paddingBottom: Spacing.one },
 });
