@@ -30,7 +30,12 @@ const CALLS: [string, () => Promise<unknown>, string, string][] = [
 		'POST',
 		'/auth/register',
 	],
-	['verifyEmail', () => auth.verifyEmail('t'), 'POST', '/auth/verify-email'],
+	[
+		'verifyEmail',
+		() => auth.verifyEmail({ email: 'a@b.co', code: '123456' }),
+		'POST',
+		'/auth/verify-email',
+	],
 	[
 		'resendVerification',
 		() => auth.resendVerification({ email: 'a@b.co' }),

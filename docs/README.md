@@ -83,7 +83,7 @@ make install up seed
 | `TRUST_PROXY` | `true` when the API runs behind a reverse proxy, so limits use the real client address |
 | `SMTP_HOST` / `SMTP_PORT` | Mail server (Mailpit in development) |
 | `MAIL_FROM` | Sender of verification and reset mails |
-| `APP_LINK_URL` | Base of the links in mails: `musicroom://` for a build, `exp://<lan-ip>:8081/--/` for Expo Go. Empty: `make dev` fills in the Expo Go link with the detected IP, `musicroom://` elsewhere |
+| `APP_LINK_URL` | Base of the password reset links in mails: `musicroom://` for a build, `exp://<lan-ip>:8081/--/` for Expo Go. Empty: `make dev` fills in the Expo Go link with the detected IP, `musicroom://` elsewhere |
 | `GOOGLE_CLIENT_IDS` | Accepted audiences for Google id tokens, comma-separated (web, iOS, Android client ids) |
 | `FACEBOOK_APP_ID` / `FACEBOOK_APP_SECRET` | Facebook token verification |
 | `EXPO_PUBLIC_API_URL` | Backend URL forced into the app. Empty: port 3000 on the machine serving the app |
@@ -126,7 +126,7 @@ The app has five tabs:
 - **Control** (Music Control Delegation): devices this user may control, with a remote (play, pause, next, previous, volume) for each.
 - **Profile**: the three profile tiers and music preferences, plus friends, devices and their grants, linked accounts, password and log out.
 
-Every feature except three works in Expo Go. Social login, the links in mails (`musicroom://…`) and beacon scanning need the development build; with Expo Go, leave `APP_LINK_URL` empty and `make dev` sets `exp://<lan-ip>:8081/--/` so the mail links open the app.
+Every feature except three works in Expo Go. Social login, the password reset link (`musicroom://…`) and beacon scanning need the development build; with Expo Go, leave `APP_LINK_URL` empty and `make dev` sets `exp://<lan-ip>:8081/--/` so the link opens the app. Email confirmation needs no link: the 6-digit code from the mail is typed in the app.
 
 ### Development build
 
@@ -252,6 +252,7 @@ docs/                  OpenAPI file, Socket.IO contract, security notes, load te
 ## Security
 
 - Passwords hashed with argon2id; mail tokens are single-use and stored hashed.
+- Email confirmation uses a 6-digit code typed in the app. It only counts for the address it was sent to (stored hashed with the account id), expires after 1 hour, is replaced by any newer code and stops working after 5 wrong tries, on top of the per-address rate limit; an unknown address gets the same answer as a wrong code.
 - Refresh tokens rotate on every use; reusing an old one revokes the whole session family.
 - Every body, query, parameter, socket payload and external response is validated with zod.
 - Errors follow `{ error: { code, message } }` and never include stack traces. Private resources answer `404` to users without access, and authentication endpoints do not reveal whether an account exists.

@@ -107,7 +107,7 @@ example(auth.RegisterBody, {
 });
 example(auth.LoginBody, { email: 'alice@musicroom.local', password: 'musicroom1' });
 example(auth.EmailBody, { email: 'alice@musicroom.local' });
-example(auth.VerifyBody, { token: '<token from the verification mail>' });
+example(auth.VerifyBody, { email: 'ana@example.com', code: '048213' });
 example(auth.ResetBody, { token: '<token from the reset mail>', password: 'newpass99' });
 example(auth.RefreshBody, { refreshToken: tokens.refreshToken });
 example(auth.ChangePasswordBody, { currentPassword: 'musicroom1', newPassword: 'newpass99' });

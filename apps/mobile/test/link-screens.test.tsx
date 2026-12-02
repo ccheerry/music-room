@@ -3,7 +3,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 
 import ResetScreen from '../app/reset';
-import VerifyScreen from '../app/verify';
 
 jest.mock('expo-router', () => ({
 	router: { replace: jest.fn() },
@@ -24,11 +23,8 @@ describe('screens opened from a mail link', () => {
 		globalThis.fetch = jest.fn();
 	});
 
-	it.each([
-		['reset', <ResetScreen key="r" />],
-		['verify', <VerifyScreen key="v" />],
-	])('%s explains a missing token and calls nothing', async (_name, ui) => {
-		await render(withQuery(ui));
+	it('reset explains a missing token and calls nothing', async () => {
+		await render(withQuery(<ResetScreen />));
 		expect(
 			screen.getByText('This link is incomplete. Open it again from the mail.'),
 		).toBeOnTheScreen();

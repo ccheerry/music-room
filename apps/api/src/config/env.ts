@@ -14,7 +14,7 @@ const EnvSchema = z.object({
 	SMTP_HOST: z.string().default('localhost'),
 	SMTP_PORT: z.coerce.number().int().positive().default(1025),
 	MAIL_FROM: z.string().default('Music Room <no-reply@musicroom.local>'),
-	// Base of the links in mails; Expo Go needs exp://<lan-ip>:<port>/--/ (empty = default)
+	// Base of the password reset links; Expo Go needs exp://<lan-ip>:<port>/--/ (empty = default)
 	APP_LINK_URL: z.preprocess(
 		(v) => v || undefined,
 		z

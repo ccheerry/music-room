@@ -55,7 +55,14 @@ export async function closeTestApp({ app, prisma }: TestApp): Promise<void> {
 // Tests share one database: a unique email per test keeps them independent.
 export const uniqueEmail = () => `user-${randomUUID()}@test.local`;
 
-export function tokenFrom(mails: Mail[], to: string, path: 'verify' | 'reset'): string {
+export function codeFrom(mails: Mail[], to: string): string {
+	const mail = [...mails].reverse().find((m) => m.to === to && m.subject.includes('code'));
+	const code = mail?.text.match(/\b(\d{6})\b/)?.[1];
+	if (!code) throw new Error(`no confirmation code mail for ${to}`);
+	return code;
+}
+
+export function tokenFrom(mails: Mail[], to: string, path: 'reset'): string {
 	const mail = [...mails]
 		.reverse()
 		.find((m) => m.to === to && m.text.includes(`musicroom://${path}`));

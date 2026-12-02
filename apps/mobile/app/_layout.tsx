@@ -152,7 +152,6 @@ export default function RootLayout() {
 							/>
 						</Stack.Protected>
 						<Stack.Screen name="settings" options={{ title: 'Settings' }} />
-						<Stack.Screen name="verify" options={{ title: 'Confirm email' }} />
 						<Stack.Screen name="reset" options={{ title: 'New password' }} />
 					</Stack>
 				</ThemeProvider>

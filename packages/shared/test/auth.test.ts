@@ -67,10 +67,18 @@ describe('LoginBody', () => {
 });
 
 describe('token bodies', () => {
-	it('VerifyBody and RefreshBody need a non-empty token', () => {
-		expect(VerifyBody.safeParse({ token: '' }).success).toBe(false);
+	it('RefreshBody needs a non-empty token', () => {
 		expect(RefreshBody.safeParse({ refreshToken: '' }).success).toBe(false);
-		expect(VerifyBody.safeParse({ token: 'abc' }).success).toBe(true);
+		expect(RefreshBody.safeParse({ refreshToken: 'abc' }).success).toBe(true);
+	});
+
+	it('VerifyBody takes an email and a 6-digit code', () => {
+		const email = 'a@b.co';
+		expect(VerifyBody.parse({ email, code: ' 012345 ' }).code).toBe('012345');
+		for (const code of ['', '12345', '1234567', '12345a', '12 345']) {
+			expect(VerifyBody.safeParse({ email, code }).success).toBe(false);
+		}
+		expect(VerifyBody.safeParse({ code: '123456' }).success).toBe(false);
 	});
 
 	it('ResetBody applies the password policy', () => {

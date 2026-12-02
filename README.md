@@ -51,7 +51,7 @@ address can be changed from its settings.
 
 | Module | Feature | Description |
 |--------|---------|-------------|
-| **auth** | Email sign-up | argon2id hashes, verification mail with a single-use hashed token |
+| **auth** | Email sign-up | argon2id hashes, 6-digit confirmation code by mail: single use, hashed, 1 hour, burnt after 5 wrong tries |
 | **auth** | Password reset | Always answers `204`, so an address can't be probed; reset revokes every session |
 | **auth** | Sessions | 15-minute access JWT + refresh token rotated on every use; replaying an old one revokes the family |
 | **social** | Google / Facebook | The app gets a provider token, the back-end verifies it with the provider itself; linking never merges accounts silently |
@@ -170,7 +170,7 @@ percentiles, bottleneck — are in [`docs/RAMP_UP.md`](docs/RAMP_UP.md).
 | Node.js ≥ 22 + npm | Everything | Workspaces install every dependency from `package-lock.json` |
 | Docker + Compose | Postgres, Mailpit, API | `make up` |
 | `make` | Driving the build | Single entry point |
-| Android Studio / Xcode | Development build | Needed for native OAuth, mail links and beacon scanning; Expo Go is enough for the rest |
+| Android Studio / Xcode | Development build | Needed for native OAuth, password reset links and beacon scanning; Expo Go is enough for the rest |
 | A phone or emulator | Running the app | Same network as the API, or set its URL in **Settings** |
 
 Nothing is vendored: every library is downloaded by `make install`.

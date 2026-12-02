@@ -70,16 +70,18 @@ export const authRoutes =
 		app.post(
 			'/auth/verify-email',
 			{
+				config: perAddress,
 				schema: {
-					summary: 'Confirm an email with the token from the verification mail',
-					description: 'The token is single use and valid for 24 hours.',
+					summary: 'Confirm an email with the 6-digit code from the verification mail',
+					description:
+						'The code is single use, valid for 1 hour and only for the address it was sent to; a new one replaces it. After 5 wrong codes it stops working and a new one must be requested. 400 INVALID_TOKEN also for an unknown address.',
 					tags,
 					body: VerifyBody,
-					response: { 204: NoContent, 400: ErrorBody },
+					response: { 204: NoContent, 400: ErrorBody, 429: ErrorBody },
 				},
 			},
 			async (req, reply) => {
-				await auth.verifyEmail(req.body.token);
+				await auth.verifyEmail(req.body);
 				return reply.code(204).send(null);
 			},
 		);
@@ -90,8 +92,9 @@ export const authRoutes =
 				config: perAddress,
 				preHandler: perMailbox,
 				schema: {
-					summary: 'Send the verification mail again',
-					description: 'Always 204, whether or not the account exists.',
+					summary: 'Send a new verification code',
+					description:
+						'Always 204, whether or not the account exists. The previous code stops working.',
 					tags,
 					body: EmailBody,
 					response: { 204: NoContent, 400: ErrorBody, 429: ErrorBody },

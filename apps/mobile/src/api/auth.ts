@@ -5,6 +5,7 @@ import {
 	MeResponse,
 	type RegisterBody,
 	type ResetBody,
+	type VerifyBody,
 	TokenPair,
 } from '@music-room/shared';
 
@@ -16,7 +17,7 @@ const post = <T = void>(path: string, body: unknown, schema?: Parameters<typeof 
 	request<T>(path, { method: 'POST', body }, schema);
 
 export const register = (body: RegisterBody) => post('/auth/register', body);
-export const verifyEmail = (token: string) => post('/auth/verify-email', { token });
+export const verifyEmail = (body: VerifyBody) => post('/auth/verify-email', body);
 export const resendVerification = (body: EmailBody) => post('/auth/resend-verification', body);
 export const forgotPassword = (body: EmailBody) => post('/auth/forgot-password', body);
 export const resetPassword = (body: ResetBody) => post('/auth/reset-password', body);

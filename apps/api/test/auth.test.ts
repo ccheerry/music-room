@@ -1,6 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TokenPair } from '@music-room/shared';
-import { buildTestApp, closeTestApp, tokenFrom, uniqueEmail, type TestApp } from './helpers.js';
+import {
+	buildTestApp,
+	closeTestApp,
+	codeFrom,
+	tokenFrom,
+	uniqueEmail,
+	type TestApp,
+} from './helpers.js';
 
 const PASSWORD = 'abcdef12';
 const CLIENT = { 'x-platform': 'ios', 'x-device': 'iPhone 15', 'x-app-version': '1.0.0' };
@@ -26,7 +33,7 @@ async function register(email = uniqueEmail()) {
 
 async function registerVerified(email = uniqueEmail()) {
 	await register(email);
-	const res = await post('/auth/verify-email', { token: tokenFrom(t.mails, email, 'verify') });
+	const res = await post('/auth/verify-email', { email, code: codeFrom(t.mails, email) });
 	expect(res.statusCode).toBe(204);
 	return email;
 }
@@ -38,35 +45,87 @@ async function login(email: string, password = PASSWORD): Promise<TokenPair> {
 }
 
 describe('register and verify', () => {
-	it('sends a verification mail and refuses login until verified', async () => {
+	it('mails a 6-digit code, no link, and refuses login until verified', async () => {
 		const email = await register();
-		expect(tokenFrom(t.mails, email, 'verify')).toBeTruthy();
+		const mail = t.mails.at(-1)!;
+		expect(mail.text).toContain(codeFrom(t.mails, email));
+		expect(mail.text).not.toMatch(/:\/\//);
 
 		const res = await post('/auth/login', { email, password: PASSWORD });
 		expect(res.statusCode).toBe(403);
 		expect(res.json().error.code).toBe('EMAIL_NOT_VERIFIED');
 	});
 
-	it('verifies once, then the token is spent', async () => {
+	it('verifies once, then the code is spent', async () => {
 		const email = await register();
-		const token = tokenFrom(t.mails, email, 'verify');
-		expect((await post('/auth/verify-email', { token })).statusCode).toBe(204);
+		const code = codeFrom(t.mails, email);
+		expect((await post('/auth/verify-email', { email, code })).statusCode).toBe(204);
 
-		const again = await post('/auth/verify-email', { token });
+		const again = await post('/auth/verify-email', { email, code });
 		expect(again.statusCode).toBe(400);
 		expect(again.json().error.code).toBe('INVALID_TOKEN');
 		await login(email);
 	});
 
+	it('a code only counts for the address it was sent to', async () => {
+		const ana = await register();
+		const bob = await register();
+		const res = await post('/auth/verify-email', { email: bob, code: codeFrom(t.mails, ana) });
+		expect(res.statusCode).toBe(400);
+	});
+
+	it('answers an unknown address like a wrong code', async () => {
+		const res = await post('/auth/verify-email', { email: uniqueEmail(), code: '123456' });
+		expect(res.statusCode).toBe(400);
+		expect(res.json().error.code).toBe('INVALID_TOKEN');
+	});
+
+	it('burns the code after 5 wrong attempts', async () => {
+		const email = await register();
+		const code = codeFrom(t.mails, email);
+		const wrong = code === '000000' ? '000001' : '000000';
+		for (let i = 0; i < 5; i++) {
+			expect((await post('/auth/verify-email', { email, code: wrong })).statusCode).toBe(400);
+		}
+		expect((await post('/auth/verify-email', { email, code })).statusCode).toBe(400);
+
+		await post('/auth/resend-verification', { email });
+		const fresh = codeFrom(t.mails, email);
+		expect((await post('/auth/verify-email', { email, code: fresh })).statusCode).toBe(204);
+	});
+
+	it('parallel wrong attempts never get past the limit', async () => {
+		const email = await register();
+		const code = codeFrom(t.mails, email);
+		const wrong = Array.from({ length: 10 }, (_, i) => String(i).padStart(6, '0')).filter(
+			(c) => c !== code,
+		);
+		await Promise.all(wrong.map((c) => post('/auth/verify-email', { email, code: c })));
+		expect((await post('/auth/verify-email', { email, code })).statusCode).toBe(400);
+	});
+
+	it('a new code replaces the previous one', async () => {
+		const email = await register();
+		const first = codeFrom(t.mails, email);
+		await post('/auth/resend-verification', { email });
+		const second = codeFrom(t.mails, email);
+		if (first !== second) {
+			expect((await post('/auth/verify-email', { email, code: first })).statusCode).toBe(400);
+		}
+		expect((await post('/auth/verify-email', { email, code: second })).statusCode).toBe(204);
+	});
+
 	it('a second sign-up for an unverified address replaces the first one', async () => {
 		const email = uniqueEmail();
 		await post('/auth/register', { email, password: 'intruder11', displayName: 'Mallory' });
-		const stale = tokenFrom(t.mails, email, 'verify');
+		const stale = codeFrom(t.mails, email);
 		await register(email);
-		const token = tokenFrom(t.mails, email, 'verify');
+		const code = codeFrom(t.mails, email);
 
-		expect((await post('/auth/verify-email', { token: stale })).statusCode).toBe(400);
-		expect((await post('/auth/verify-email', { token })).statusCode).toBe(204);
+		if (stale !== code) {
+			expect((await post('/auth/verify-email', { email, code: stale })).statusCode).toBe(400);
+		}
+		expect((await post('/auth/verify-email', { email, code })).statusCode).toBe(204);
 		expect((await post('/auth/login', { email, password: 'intruder11' })).statusCode).toBe(401);
 		await login(email);
 	});
@@ -77,7 +136,7 @@ describe('register and verify', () => {
 		await register(email);
 		expect(t.mails.length).toBe(before + 1);
 		expect(t.mails.at(-1)?.to).toBe(email);
-		expect(t.mails.at(-1)?.text).not.toContain('token=');
+		expect(t.mails.at(-1)?.text).not.toMatch(/\b\d{6}\b/);
 	});
 
 	it('resends a verification mail only to unverified accounts', async () => {

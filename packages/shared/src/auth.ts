@@ -35,7 +35,17 @@ export type LoginBody = z.infer<typeof LoginBody>;
 export const EmailBody = z.strictObject({ email: Email });
 export type EmailBody = z.infer<typeof EmailBody>;
 
-export const VerifyBody = z.strictObject({ token: Token });
+export const VERIFY_CODE_LENGTH = 6;
+export const VerifyCode = z
+	.string()
+	.trim()
+	.regex(
+		new RegExp(`^\\d{${VERIFY_CODE_LENGTH}}$`),
+		`Enter the ${VERIFY_CODE_LENGTH}-digit code`,
+	);
+
+// The code from the confirmation mail only counts for the address it was sent to.
+export const VerifyBody = z.strictObject({ email: Email, code: VerifyCode });
 export type VerifyBody = z.infer<typeof VerifyBody>;
 
 export const ResetBody = z.strictObject({ token: Token, password: Password });
