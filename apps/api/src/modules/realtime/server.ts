@@ -12,8 +12,9 @@ import {
 	SocketErrorCode,
 	roomName,
 } from '@music-room/shared';
-import type { ActionLogWriter } from '../../plugins/action-log.js';
+import type { ActionEntry, ActionLogWriter } from '../../plugins/action-log.js';
 import type { AccessClaims } from '../../plugins/auth.js';
+import { createPresence } from './presence.js';
 
 export type SocketData = {
 	userId: string;
@@ -35,6 +36,9 @@ export type Realtime = {
 	// Asks the room's module again about everyone in it; those refused leave.
 	recheck: (room: string) => Promise<void>;
 	roomSize: (room: string) => number;
+	// Closes every live socket of a device (removed, logged out) or of a user.
+	disconnectDevice: (deviceId: string) => void;
+	disconnectUser: (userId: string) => void;
 };
 
 type RealtimeDeps = {
@@ -45,7 +49,38 @@ type RealtimeDeps = {
 	log: FastifyBaseLogger;
 };
 
+// Live sockets one user may hold at once (phone, tablet, web...).
+export const MAX_SOCKETS_PER_USER = 5;
+const MAX_FIELD = 100;
+
 const fail = (code: string, message: string): Ack => ({ ok: false, error: { code, message } });
+
+const parseRoom = (room: string): RoomRef | null => {
+	const [kind, id] = room.split(':');
+	const ref = RoomRef.safeParse({ kind, id });
+	return ref.success ? ref.data : null;
+};
+
+export const disconnectDevice = (io: AppServer, deviceId: string): void =>
+	io.in(`device:${deviceId}`).disconnectSockets(true);
+export const disconnectUser = (io: AppServer, userId: string): void =>
+	io.in(`user:${userId}`).disconnectSockets(true);
+
+// Client info of a refused handshake, kept loose: it is only logged.
+function handshakeClient(socket: AppSocket): ActionEntry {
+	const auth = (socket.handshake.auth ?? {}) as Record<string, unknown>;
+	const field = (value: unknown, header: string) =>
+		String(value ?? socket.handshake.headers[header] ?? 'unknown').slice(0, MAX_FIELD);
+	return {
+		userId: null,
+		deviceId: null,
+		platform: field(auth.platform, 'x-platform'),
+		device: field(auth.device, 'x-device'),
+		appVersion: field(auth.appVersion, 'x-app-version'),
+		action: 'SOCKET connect',
+		status: 401,
+	};
+}
 
 export function createRealtime({ server, corsOrigins, verify, actionLog, log }: RealtimeDeps) {
 	const io: AppServer = new Server(server, {
@@ -56,17 +91,26 @@ export function createRealtime({ server, corsOrigins, verify, actionLog, log }: 
 	const rooms = new Map<RoomKind, Authorize>();
 	const handlers = new Map<string, SocketHandler>();
 
-	const writeLog = (socket: AppSocket, action: string, status: number) => {
-		const { userId, deviceId, client } = socket.data;
-		const entry = { userId, deviceId, ...client, action: `SOCKET ${action}`, status };
+	const record = (entry: ActionEntry) => {
 		log.info(entry, 'action');
 		actionLog.write(entry);
 	};
+	const writeLog = (socket: AppSocket, action: string, status: number) => {
+		const { userId, deviceId, client } = socket.data;
+		record({ userId, deviceId, ...client, action: `SOCKET ${action}`, status });
+	};
+
+	const roomSize = (room: string) => io.sockets.adapter.rooms.get(room)?.size ?? 0;
+	const presence = createPresence((ref) =>
+		io.to(roomName(ref)).emit('room:presence', { ...ref, count: roomSize(roomName(ref)) }),
+	);
+	server.on('close', presence.stop);
 
 	io.use((socket, next) => {
 		const auth = (socket.handshake.auth ?? {}) as Record<string, unknown>;
+		let claims: AccessClaims;
 		try {
-			const claims = verify(String(auth.token ?? ''));
+			claims = verify(String(auth.token ?? ''));
 			const h = ClientHeaders.parse({
 				'x-platform': auth.platform ?? socket.handshake.headers['x-platform'],
 				'x-device': auth.device ?? socket.handshake.headers['x-device'],
@@ -81,43 +125,60 @@ export function createRealtime({ server, corsOrigins, verify, actionLog, log }: 
 					appVersion: h['x-app-version'],
 				},
 			};
-			// Expired tokens are not kept: the client reconnects with a fresh one.
-			const exp = (claims as AccessClaims & { exp?: number }).exp;
-			if (exp) {
-				const timer = setTimeout(() => socket.disconnect(true), exp * 1000 - Date.now());
-				socket.on('disconnect', () => clearTimeout(timer));
-			}
-			next();
 		} catch {
-			next(new Error(SocketErrorCode.Unauthorized));
+			record(handshakeClient(socket));
+			return next(new Error(SocketErrorCode.Unauthorized));
 		}
+		if (roomSize(`user:${claims.sub}`) >= MAX_SOCKETS_PER_USER) {
+			writeLog(socket, 'connect', 429);
+			return next(new Error(SocketErrorCode.RateLimited));
+		}
+		// Expired tokens are not kept: the client reconnects with a fresh one.
+		const exp = (claims as AccessClaims & { exp?: number }).exp;
+		if (exp) {
+			const timer = setTimeout(() => socket.disconnect(true), exp * 1000 - Date.now());
+			socket.on('disconnect', () => clearTimeout(timer));
+		}
+		next();
 	});
 
-	const presence = (ref: RoomRef) => {
-		const room = roomName(ref);
-		io.to(room).emit('room:presence', { ...ref, count: roomSize(room) });
-	};
-	const roomSize = (room: string) => io.sockets.adapter.rooms.get(room)?.size ?? 0;
-
 	io.on('connection', (socket: AppSocket) => {
+		// Handshakes in flight together all pass the check above: the cap is enforced here.
+		if (roomSize(`user:${socket.data.userId}`) >= MAX_SOCKETS_PER_USER) {
+			writeLog(socket, 'connect', 429);
+			socket.emit('error', {
+				code: SocketErrorCode.RateLimited,
+				message: 'Too many sockets',
+			});
+			socket.disconnect(true);
+			return;
+		}
 		void socket.join(`user:${socket.data.userId}`);
 		if (socket.data.deviceId) void socket.join(`device:${socket.data.deviceId}`);
+		writeLog(socket, 'connect', 200);
 
-		// Token bucket refilled every second.
-		let budget = SOCKET_EVENTS_PER_SEC;
-		const refill = setInterval(() => (budget = SOCKET_EVENTS_PER_SEC), 1000);
+		// Token bucket, refilled from the time elapsed since the last event.
+		let tokens = SOCKET_EVENTS_PER_SEC;
+		let refilledAt = Date.now();
 		socket.on('disconnecting', () => {
-			clearInterval(refill);
 			for (const room of socket.rooms) {
-				const [kind, id] = room.split(':');
-				if (RoomRef.safeParse({ kind, id }).success) {
-					setImmediate(() => presence({ kind: kind as RoomKind, id: id! }));
-				}
+				const ref = parseRoom(room);
+				if (ref) setImmediate(() => presence.notify(ref));
 			}
 		});
+		socket.on('disconnect', () => writeLog(socket, 'disconnect', 200));
 
 		socket.use(([event], next) => {
-			if (--budget >= 0) return next();
+			const now = Date.now();
+			tokens = Math.min(
+				SOCKET_EVENTS_PER_SEC,
+				tokens + ((now - refilledAt) / 1000) * SOCKET_EVENTS_PER_SEC,
+			);
+			refilledAt = now;
+			if (tokens >= 1) {
+				tokens -= 1;
+				return next();
+			}
 			writeLog(socket, String(event), 429);
 			socket.emit('error', { code: SocketErrorCode.RateLimited, message: 'Too many events' });
 			socket.disconnect(true);
@@ -146,17 +207,26 @@ export function createRealtime({ server, corsOrigins, verify, actionLog, log }: 
 				if (typeof ack === 'function') ack(result);
 			};
 
+		const allowed = async (ref: RoomRef) => {
+			const authorize = rooms.get(ref.kind);
+			return !!authorize && (await authorize(socket.data.userId, ref.id));
+		};
+
 		socket.on(
 			'room:join',
 			handle('room:join', async (payload) => {
 				const ref = RoomRef.safeParse(payload);
 				if (!ref.success) return fail(SocketErrorCode.Invalid, 'Invalid room');
-				const authorize = rooms.get(ref.data.kind);
-				if (!authorize || !(await authorize(socket.data.userId, ref.data.id))) {
-					return fail(SocketErrorCode.Forbidden, 'You cannot join this room');
+				const forbidden = fail(SocketErrorCode.Forbidden, 'You cannot join this room');
+				if (!(await allowed(ref.data))) return forbidden;
+				const room = roomName(ref.data);
+				await socket.join(room);
+				// Access may have been withdrawn between the check and the join.
+				if (!(await allowed(ref.data))) {
+					await socket.leave(room);
+					return forbidden;
 				}
-				await socket.join(roomName(ref.data));
-				presence(ref.data);
+				presence.notify(ref.data);
 				return { ok: true };
 			}),
 		);
@@ -166,8 +236,12 @@ export function createRealtime({ server, corsOrigins, verify, actionLog, log }: 
 			handle('room:leave', async (payload) => {
 				const ref = RoomRef.safeParse(payload);
 				if (!ref.success) return fail(SocketErrorCode.Invalid, 'Invalid room');
-				await socket.leave(roomName(ref.data));
-				presence(ref.data);
+				const room = roomName(ref.data);
+				if (!socket.rooms.has(room)) {
+					return fail(SocketErrorCode.Invalid, 'You are not in this room');
+				}
+				await socket.leave(room);
+				presence.notify(ref.data);
 				return { ok: true };
 			}),
 		);
@@ -190,24 +264,24 @@ export function createRealtime({ server, corsOrigins, verify, actionLog, log }: 
 		on: (event, handler) => void handlers.set(event, handler),
 		kick: async (userId, room) => {
 			io.in(`user:${userId}`).socketsLeave(room);
-			const [kind, id] = room.split(':');
-			if (RoomRef.safeParse({ kind, id }).success)
-				presence({ kind: kind as RoomKind, id: id! });
+			const ref = parseRoom(room);
+			if (ref) presence.notify(ref);
 		},
 		recheck: async (room) => {
-			const [kind, id] = room.split(':');
-			const ref = RoomRef.safeParse({ kind, id });
-			const authorize = ref.success && rooms.get(ref.data.kind);
-			if (!ref.success || !authorize) return;
-			const allowed = new Map<string, boolean>();
+			const ref = parseRoom(room);
+			const authorize = ref && rooms.get(ref.kind);
+			if (!ref || !authorize) return;
+			const verdicts = new Map<string, boolean>();
 			for (const socket of await io.in(room).fetchSockets()) {
 				const { userId } = socket.data;
-				if (!allowed.has(userId)) allowed.set(userId, await authorize(userId, ref.data.id));
-				if (!allowed.get(userId)) socket.leave(room);
+				if (!verdicts.has(userId)) verdicts.set(userId, await authorize(userId, ref.id));
+				if (!verdicts.get(userId)) socket.leave(room);
 			}
-			presence(ref.data);
+			presence.notify(ref);
 		},
 		roomSize,
+		disconnectDevice: (deviceId) => disconnectDevice(io, deviceId),
+		disconnectUser: (userId) => disconnectUser(io, userId),
 	};
 
 	return { io, realtime };

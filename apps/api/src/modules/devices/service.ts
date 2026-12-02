@@ -126,9 +126,12 @@ export function createDevicesService({ prisma, friends, realtime }: DevicesDeps)
 			}),
 			prisma.device.delete({ where: { id: deviceId } }),
 		]);
+		realtime.disconnectDevice(deviceId);
 		await Promise.all(grants.map((g) => revoked(deviceId, g.granteeId)));
 	}
 
+	// The friendship row stays locked until the grant is stored: an unfriend running at
+	// the same time either comes first (403) or waits and then revokes this grant.
 	async function grant(
 		userId: string,
 		deviceId: string,
@@ -136,14 +139,16 @@ export function createDevicesService({ prisma, friends, realtime }: DevicesDeps)
 		expiresAt?: string | null,
 	) {
 		await owned(userId, deviceId);
-		if (!(await friends.areFriends(userId, granteeId))) {
-			throw httpError(403, 'NOT_FRIENDS', 'You can only give control to friends');
-		}
 		const data = { expiresAt: expiresAt ? new Date(expiresAt) : null };
-		await prisma.controlGrant.upsert({
-			where: { deviceId_granteeId: { deviceId, granteeId } },
-			create: { deviceId, granteeId, ...data },
-			update: data,
+		await prisma.$transaction(async (tx) => {
+			if (!(await friends.lockFriendship(tx, userId, granteeId))) {
+				throw httpError(403, 'NOT_FRIENDS', 'You can only give control to friends');
+			}
+			await tx.controlGrant.upsert({
+				where: { deviceId_granteeId: { deviceId, granteeId } },
+				create: { deviceId, granteeId, ...data },
+				update: data,
+			});
 		});
 		// Also covers a friend already in the live remote when the end date is set.
 		if (data.expiresAt) watchExpiry(deviceId, granteeId, data.expiresAt);
@@ -208,13 +213,15 @@ export function createDevicesService({ prisma, friends, realtime }: DevicesDeps)
 		return { ok: true };
 	};
 
-	// Socket: a device reports what it plays; only for itself.
+	// Socket: a device reports what it plays; only for itself, and only while it exists.
 	const onStatus: SocketHandler = async (socket, payload) => {
 		const status = DeviceStatus.safeParse(payload);
 		if (!status.success) return socketFail(SocketErrorCode.Invalid, 'Invalid status');
-		if (status.data.deviceId !== socket.data.deviceId) {
-			return socketFail(SocketErrorCode.Forbidden, 'A device only reports its own status');
-		}
+		const { deviceId } = status.data;
+		const own = socketFail(SocketErrorCode.Forbidden, 'A device only reports its own status');
+		if (deviceId !== socket.data.deviceId) return own;
+		const device = await prisma.device.findUnique({ where: { id: deviceId } });
+		if (!device || device.userId !== socket.data.userId) return own;
 		realtime.emitTo(
 			`remote:${status.data.deviceId}`,
 			'device:status',

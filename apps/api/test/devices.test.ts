@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
 	buildTestApp,
 	call,
@@ -57,8 +57,13 @@ beforeAll(async () => {
 	speaker = await open(owner);
 });
 
+// Each user may only hold a few sockets: every test closes its own, the speaker stays.
+afterEach(() => {
+	sockets.splice(0).forEach((s) => s !== speaker && s.close());
+});
+
 afterAll(async () => {
-	sockets.forEach((s) => s.close());
+	speaker.close();
 	await closeTestApp(t);
 });
 
@@ -97,6 +102,19 @@ describe('devices', () => {
 			refreshToken: other.tokens.refreshToken,
 		});
 		expect(refresh.statusCode).toBe(401);
+	});
+
+	it('removing a device closes its live sockets, and a stale one cannot report', async () => {
+		const other = await createUser(t, 'Two devices', 'Spare phone');
+		const old = (await t.prisma.device.findFirstOrThrow({ where: { userId: other.id } })).id;
+		const s = await open(other);
+		const closed = nextEvent(s, 'disconnect');
+		expect((await call(t, 'DELETE', `/devices/${old}`, other)).statusCode).toBe(204);
+		await closed;
+		// The access token still names the removed device until it expires.
+		const stale = await open(other);
+		const res = await emitAck(stale, 'device:status', { ...STATUS(), deviceId: old });
+		expect(res).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
 	});
 });
 
@@ -251,5 +269,18 @@ describe('revocation', () => {
 		await call(t, 'DELETE', `/friends/${pal.id}`, owner);
 		expect(await command(remote)).toMatchObject({ ok: false });
 		expect(await t.prisma.controlGrant.count({ where: { granteeId: pal.id } })).toBe(0);
+	});
+
+	it('a grant racing an unfriend never survives it', async () => {
+		for (let i = 0; i < 5; i++) {
+			const pal = await createUser(t, `Racer ${i}`);
+			await befriend(owner, pal);
+			const [granted] = await Promise.all([
+				grant(pal),
+				call(t, 'DELETE', `/friends/${pal.id}`, owner),
+			]);
+			expect([204, 403]).toContain(granted.statusCode);
+			expect(await t.prisma.controlGrant.count({ where: { granteeId: pal.id } })).toBe(0);
+		}
 	});
 });

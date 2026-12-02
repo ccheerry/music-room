@@ -1,5 +1,5 @@
 import type { FriendRequestResult, Relation, UserSummary } from '@music-room/shared';
-import type { PrismaClient } from '../../db.js';
+import type { PrismaClient, Tx } from '../../db.js';
 import { LIST_CAP } from '../../lib/limits.js';
 import { httpError } from '../../plugins/errors.js';
 import { isUniqueViolation } from '../auth/service.js';
@@ -29,6 +29,17 @@ export function createFriendsService({ prisma, onUnfriend }: FriendsDeps) {
 	}
 
 	const areFriends = async (a: string, b: string) => (await relation(a, b)) === 'friend';
+
+	// Inside a transaction: true when friends, and the friendship cannot end before it commits.
+	async function lockFriendship(tx: Tx, a: string, b: string): Promise<boolean> {
+		const { userAId, userBId } = pair(a, b);
+		const rows = await tx.$queryRaw<unknown[]>`
+			SELECT 1 FROM "Friendship"
+			WHERE "userAId" = ${userAId}::uuid AND "userBId" = ${userBId}::uuid
+				AND status = 'ACCEPTED'
+			FOR UPDATE`;
+		return rows.length > 0;
+	}
 
 	// Asking someone who already asked you accepts their request.
 	async function request(fromId: string, toId: string): Promise<FriendRequestResult> {
@@ -101,7 +112,17 @@ export function createFriendsService({ prisma, onUnfriend }: FriendsDeps) {
 		};
 	}
 
-	return { relation, areFriends, request, accept, dropRequest, remove, list, requests };
+	return {
+		relation,
+		areFriends,
+		lockFriendship,
+		request,
+		accept,
+		dropRequest,
+		remove,
+		list,
+		requests,
+	};
 }
 
 export type FriendsService = ReturnType<typeof createFriendsService>;
