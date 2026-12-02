@@ -137,15 +137,9 @@ const Row = memo(function Row({ entries, index, canEdit, onMove, onRemove, onPla
 	);
 });
 
-// Lives inside a ScrollViewContainer (see Screen `reorderable`).
+// Lives inside a ScrollViewContainer (see Screen `reorderable`). The list stays mounted when
+// empty: mounting it later, under a live container, breaks the gesture handlers on web.
 export function PlaylistEntries({ entries, ...rest }: PlaylistEntriesProps) {
-	if (entries.length === 0) {
-		return (
-			<ThemedText themeColor="textSecondary" style={styles.empty}>
-				No tracks yet
-			</ThemedText>
-		);
-	}
 	const onReorder = ({ from, to }: ReorderableListReorderEvent) => {
 		const after = afterForDrop(entries, from, to);
 		if (after !== undefined) rest.onMove(entries[from]!, after);
@@ -157,6 +151,7 @@ export function PlaylistEntries({ entries, ...rest }: PlaylistEntriesProps) {
 			onReorder={onReorder}
 			renderItem={({ index }) => <Row entries={entries} index={index} {...rest} />}
 			ItemSeparatorComponent={Separator}
+			ListEmptyComponent={Empty}
 			cellAnimations={LIFTED}
 			style={styles.list}
 			shouldUpdateActiveItem
@@ -165,6 +160,11 @@ export function PlaylistEntries({ entries, ...rest }: PlaylistEntriesProps) {
 }
 
 const Separator = () => <View style={styles.separator} />;
+const Empty = () => (
+	<ThemedText themeColor="textSecondary" style={styles.empty}>
+		No tracks yet
+	</ThemedText>
+);
 
 // The lifted row stays opaque and unscaled, so its content keeps the column's edges.
 const LIFTED = { opacity: 1, transform: [] };

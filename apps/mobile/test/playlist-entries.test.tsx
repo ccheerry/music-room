@@ -50,6 +50,16 @@ describe('PlaylistEntries', () => {
 		expect(screen.getByTestId('reorder-a', { includeHiddenElements: true })).toBeOnTheScreen();
 	});
 
+	it('keeps the list mounted when empty, showing a placeholder', async () => {
+		const props = { onMove: jest.fn(), onRemove: jest.fn(), onPlay: jest.fn() };
+		const { rerender } = await render(<PlaylistEntries entries={[]} canEdit {...props} />);
+		expect(screen.getByText('No tracks yet')).toBeOnTheScreen();
+
+		await rerender(<PlaylistEntries entries={[ENTRIES[0]!]} canEdit {...props} />);
+		expect(screen.queryByText('No tracks yet')).toBeNull();
+		expect(rowOf('a')).toBeOnTheScreen();
+	});
+
 	it('hides drag handles from viewers', async () => {
 		await setup(false);
 		expect(screen.queryByTestId('reorder-a', { includeHiddenElements: true })).toBeNull();
