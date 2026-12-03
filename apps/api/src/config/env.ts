@@ -28,6 +28,9 @@ const EnvSchema = z.object({
 	JWT_SECRET: JwtSecret,
 	SMTP_HOST: z.string().default('localhost'),
 	SMTP_PORT: z.coerce.number().int().positive().default(1025),
+	// Login for a real SMTP server (Gmail: an app password); empty for Mailpit.
+	SMTP_USER: z.preprocess((v) => v || undefined, z.string().optional()),
+	SMTP_PASS: z.preprocess((v) => v || undefined, z.string().optional()),
 	MAIL_FROM: z.string().default('Music Room <no-reply@musicroom.local>'),
 	// Base of the password reset links; Expo Go needs exp://<lan-ip>:<port>/--/ (empty = default)
 	APP_LINK_URL: z.preprocess(

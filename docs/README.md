@@ -84,6 +84,7 @@ make install up seed
 | `ACTION_LOG_RETENTION_DAYS` | Action log rows older than this are deleted every hour (default 90) |
 | `TRUST_PROXY` | `true` when the API runs behind a reverse proxy, so limits use the real client address |
 | `SMTP_HOST` / `SMTP_PORT` | Mail server (Mailpit in development) |
+| `SMTP_USER` / `SMTP_PASS` | Login for a real SMTP server such as Gmail (app password); empty for Mailpit |
 | `MAIL_FROM` | Sender of verification and reset mails |
 | `APP_LINK_URL` | Base of the optional link next to the reset code in mails: `musicroom://` for a build, `exp://<lan-ip>:8081/--/` for Expo Go. Empty: `make dev` fills in the Expo Go link with the detected IP, `musicroom://` elsewhere |
 | `GOOGLE_CLIENT_IDS` | Accepted audiences for Google id tokens, comma-separated (web, iOS, Android client ids) |

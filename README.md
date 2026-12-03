@@ -213,6 +213,7 @@ refuses to start if a required one is missing.
 | `ACTION_LOG_RETENTION_DAYS` | Days an action log row is kept (default 90) |
 | `CORS_ORIGINS` | Browser origins allowed to call the API |
 | `SMTP_HOST` / `SMTP_PORT` | Mailpit in development |
+| `SMTP_USER` / `SMTP_PASS` | Login for a real SMTP server (optional) |
 | `GOOGLE_CLIENT_IDS` | Accepted audiences for Google id tokens (optional) |
 | `FACEBOOK_APP_ID` / `FACEBOOK_APP_SECRET` | Facebook token verification (optional) |
 | `EXPO_PUBLIC_API_URL` | Back-end URL forced into the app (empty: the machine serving it) |
