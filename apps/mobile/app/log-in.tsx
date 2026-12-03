@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AuthErrorCode, LoginBody } from '@music-room/shared';
-import { Link, router } from 'expo-router';
+import { Link, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 
@@ -12,10 +12,12 @@ import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 
 export default function LogInScreen() {
+	// Filled in when coming from the email confirmation.
+	const { email = '' } = useLocalSearchParams<{ email?: string }>();
 	const [error, setError] = useState<string | null>(null);
 	const { control, handleSubmit, formState } = useForm({
 		resolver: zodResolver(LoginBody),
-		defaultValues: { email: '', password: '' },
+		defaultValues: { email, password: '' },
 	});
 
 	// On success the auth gate swaps to the signed-in screens by itself.

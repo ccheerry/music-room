@@ -6,6 +6,7 @@ import { useSession } from '@/stores/session';
 
 jest.mock('expo-router', () => ({
 	router: { replace: jest.fn(), push: jest.fn() },
+	useLocalSearchParams: () => ({}),
 	Link: ({ children }: { children: React.ReactNode }) => children,
 }));
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import CheckInboxScreen from '../app/check-inbox';
@@ -33,20 +33,26 @@ describe('CheckInboxScreen', () => {
 		expect(fetchMock).not.toHaveBeenCalled();
 	});
 
-	it('sends the address with the code, then offers to log in', async () => {
+	it('sends the address with the code, then moves on to log in by itself', async () => {
 		const fetchMock = respond(204);
 		globalThis.fetch = fetchMock;
 		await render(<CheckInboxScreen />);
 
 		await confirm('048213');
 
-		expect(await screen.findByText('Your email is confirmed.')).toBeOnTheScreen();
+		expect(await screen.findByText('Email confirmed')).toBeOnTheScreen();
 		const [url, init] = fetchMock.mock.calls[0];
 		expect(url).toMatch(/\/auth\/verify-email$/);
 		expect(JSON.parse(init.body)).toEqual({ email: 'ana@test.local', code: '048213' });
 
-		await fireEvent.press(screen.getByText('Log in'));
-		expect(router.replace).toHaveBeenCalledWith('/log-in');
+		await waitFor(
+			() =>
+				expect(router.replace).toHaveBeenCalledWith({
+					pathname: '/log-in',
+					params: { email: 'ana@test.local' },
+				}),
+			{ timeout: 4000 },
+		);
 	});
 
 	it('explains a wrong or expired code', async () => {
