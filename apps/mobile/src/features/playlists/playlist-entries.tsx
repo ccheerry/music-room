@@ -183,6 +183,8 @@ export function PlaylistEntries({ entries, onRemove, ...rest }: PlaylistEntriesP
 				)}
 				// Nested in the screen's scroll view, the list cannot window itself: the first
 				// rows paint at once, the rest follow in batches.
+				// The page scrolls, not the list: also keeps React Native's nested-list check quiet.
+				scrollEnabled={false}
 				initialNumToRender={INITIAL_ROWS}
 				maxToRenderPerBatch={BATCH_ROWS}
 				ItemSeparatorComponent={Separator}
