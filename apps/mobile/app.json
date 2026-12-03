@@ -9,7 +9,10 @@
 		"userInterfaceStyle": "automatic",
 		"ios": {
 			"icon": "./assets/images/icon.png",
-			"bundleIdentifier": "com.ccheerry.musicroom"
+			"bundleIdentifier": "com.ccheerry.musicroom",
+			"infoPlist": {
+				"ITSAppUsesNonExemptEncryption": false
+			}
 		},
 		"android": {
 			"adaptiveIcon": {
@@ -61,6 +64,16 @@
 		"experiments": {
 			"typedRoutes": true,
 			"reactCompiler": true
+		},
+		"extra": {
+			"router": {
+				"asyncRoutes": {
+					"web": true
+				}
+			},
+			"eas": {
+				"projectId": "3864f368-6bd2-45d1-bbe1-a575846c1776"
+			}
 		}
 	}
 }
