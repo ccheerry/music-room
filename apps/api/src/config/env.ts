@@ -26,7 +26,7 @@ const EnvSchema = z.object({
 	// Only read by the test runner; defaults to DATABASE_URL's database + "_test".
 	TEST_DATABASE_URL: z.url().optional(),
 	JWT_SECRET: JwtSecret,
-	SMTP_HOST: z.string().default('localhost'),
+	SMTP_HOST: z.preprocess((v) => v || undefined, z.string().default('localhost')),
 	SMTP_PORT: z.coerce.number().int().positive().default(1025),
 	// Login for a real SMTP server (Gmail: an app password); empty for Mailpit.
 	SMTP_USER: z.preprocess((v) => v || undefined, z.string().optional()),

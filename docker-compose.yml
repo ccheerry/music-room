@@ -30,7 +30,8 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      SMTP_HOST: mailpit
+      # Mailpit unless .env names a real SMTP server.
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
     # Every interface: phones on the network call the API.
     ports:
       - '3000:3000'
