@@ -1,5 +1,7 @@
 import argon2 from 'argon2';
+import { generateNKeysBetween } from 'fractional-indexing';
 import { createPrisma } from '../src/db.js';
+import { createDeezerClient } from '../src/modules/catalog/deezer.js';
 
 // Demo accounts, all with the password below. Safe to run several times.
 const PASSWORD = 'musicroom1';
@@ -82,7 +84,30 @@ for (const [from, to, accepted] of FRIENDSHIPS) {
 	});
 }
 
-// A demo event and playlist owned by Alice (tracks are added from the app: they come from Deezer).
+// Deezer ids of the demo playlist: Me sabe a humo (Los Chunguitos), Los coches chocones
+// (Los Desgraciaus).
+const PLAYLIST_TRACKS = [78631731, 71597567];
+
+// Track rows come from Deezer, like a track added from the app; none when it is unreachable.
+async function demoTracks(): Promise<number[]> {
+	const deezer = createDeezerClient();
+	try {
+		const tracks = await Promise.all(PLAYLIST_TRACKS.map((id) => deezer.track(id)));
+		for (const { id, ...data } of tracks) {
+			await prisma.track.upsert({
+				where: { deezerId: id },
+				create: { deezerId: id, ...data },
+				update: data,
+			});
+		}
+		return tracks.map((t) => t.id);
+	} catch (err) {
+		process.stderr.write(`Demo playlist left empty, Deezer unreachable: ${String(err)}\n`);
+		return [];
+	}
+}
+
+// A demo event and playlist owned by Alice.
 const alice = ids.get('Alice')!;
 const bob = ids.get('Bob')!;
 if (!(await prisma.event.findFirst({ where: { ownerId: alice, name: 'Friday party' } }))) {
@@ -90,13 +115,22 @@ if (!(await prisma.event.findFirst({ where: { ownerId: alice, name: 'Friday part
 		data: { ownerId: alice, name: 'Friday party', invites: { create: { userId: bob } } },
 	});
 }
-if (!(await prisma.playlist.findFirst({ where: { ownerId: alice, name: 'Road trip' } }))) {
+if (!(await prisma.playlist.findFirst({ where: { ownerId: alice, name: 'Roneo gitano' } }))) {
+	const trackIds = await demoTracks();
+	const positions = generateNKeysBetween(null, null, trackIds.length);
 	await prisma.playlist.create({
 		data: {
 			ownerId: alice,
-			name: 'Road trip',
+			name: 'Roneo gitano',
 			editLicense: 'INVITED',
 			members: { create: { userId: bob } },
+			entries: {
+				create: trackIds.map((trackId, i) => ({
+					trackId,
+					position: positions[i]!,
+					addedById: alice,
+				})),
+			},
 		},
 	});
 }
