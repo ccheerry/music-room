@@ -1,15 +1,12 @@
 import { z } from 'zod';
 
-export const Provider = z.enum(['google', 'facebook']);
+export const Provider = z.enum(['google']);
 export type Provider = z.infer<typeof Provider>;
 
 const ProviderToken = z.string().min(1).max(4096);
 
 export const GoogleAuthBody = z.strictObject({ idToken: ProviderToken });
 export type GoogleAuthBody = z.infer<typeof GoogleAuthBody>;
-
-export const FacebookAuthBody = z.strictObject({ accessToken: ProviderToken });
-export type FacebookAuthBody = z.infer<typeof FacebookAuthBody>;
 
 export const ProviderParams = z.strictObject({ provider: Provider });
 export type ProviderParams = z.infer<typeof ProviderParams>;

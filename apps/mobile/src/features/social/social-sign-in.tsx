@@ -9,7 +9,6 @@ import { ProviderButton } from '@/features/social/provider-buttons';
 
 const PROVIDERS: { provider: Provider; label: string }[] = [
 	{ provider: 'google', label: 'Continue with Google' },
-	{ provider: 'facebook', label: 'Continue with Facebook' },
 ];
 
 // On success the auth gate switches to the signed-in screens.

@@ -113,7 +113,7 @@ const CALLS: [string, () => Promise<unknown>, string, string][] = [
 		`/playlists/${ID}/members/${OTHER}`,
 	],
 	['linkProvider', () => social.linkProvider('google', 't'), 'POST', '/me/link/google'],
-	['unlinkProvider', () => social.unlinkProvider('facebook'), 'DELETE', '/me/link/facebook'],
+	['unlinkProvider', () => social.unlinkProvider('google'), 'DELETE', '/me/link/google'],
 	['updateMe', () => users.updateMe({ displayName: 'A' }), 'PATCH', '/me'],
 	['getUser', () => users.getUser(ID), 'GET', `/users/${ID}`],
 	['searchUsers', () => users.searchUsers('an a'), 'GET', '/users?q=an%20a'],
@@ -139,10 +139,8 @@ describe('api wrappers', () => {
 		expect(useSession.getState().accessToken).toBe('a');
 		await useSession.getState().signOut();
 
-		await social.socialLogIn('facebook', 'fb-token');
-		expect(mockRequest.mock.calls[1]![1]).toMatchObject({ body: { accessToken: 'fb-token' } });
 		await social.socialLogIn('google', 'id-token');
-		expect(mockRequest.mock.calls[2]![1]).toMatchObject({ body: { idToken: 'id-token' } });
+		expect(mockRequest.mock.calls[1]![1]).toMatchObject({ body: { idToken: 'id-token' } });
 		expect(useSession.getState().status).toBe('signedIn');
 	});
 

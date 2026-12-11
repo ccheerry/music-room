@@ -7,8 +7,6 @@ export const googleIds = {
 	androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID || undefined,
 };
 
-export const facebookAppId = process.env.EXPO_PUBLIC_FACEBOOK_APP_ID || undefined;
-
 // The Google hook throws without the client id of the running platform.
 const googleIdForPlatform = Platform.select({
 	ios: googleIds.iosClientId,
@@ -16,4 +14,4 @@ const googleIdForPlatform = Platform.select({
 	default: googleIds.webClientId,
 });
 
-export const socialEnabled = { google: !!googleIdForPlatform, facebook: !!facebookAppId };
+export const socialEnabled = { google: !!googleIdForPlatform };

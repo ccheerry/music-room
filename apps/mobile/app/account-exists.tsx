@@ -4,7 +4,7 @@ import { Button } from '@/components/button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 
-const NAMES: Record<string, string> = { google: 'Google', facebook: 'Facebook' };
+const NAMES: Record<string, string> = { google: 'Google' };
 
 export default function AccountExistsScreen() {
 	const { provider } = useLocalSearchParams<{ provider?: string }>();

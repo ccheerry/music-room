@@ -1,12 +1,6 @@
 import { z } from 'zod';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
-import {
-	ErrorBody,
-	FacebookAuthBody,
-	GoogleAuthBody,
-	ProviderParams,
-	TokenPair,
-} from '@music-room/shared';
+import { ErrorBody, GoogleAuthBody, ProviderParams, TokenPair } from '@music-room/shared';
 import { clientInfo } from '../../plugins/action-log.js';
 import type { SocialService } from './service.js';
 
@@ -46,30 +40,6 @@ export const socialRoutes =
 		);
 
 		app.post(
-			'/auth/facebook',
-			{
-				config: app.authLimit,
-				schema: {
-					summary: 'Log in or sign up with a Facebook access token',
-					description:
-						'409 ACCOUNT_EXISTS when the email already has an account: log in and link instead.',
-					tags: ['auth'],
-					body: FacebookAuthBody,
-					response: { 200: TokenPair, ...signInErrors },
-				},
-			},
-			async (req) => {
-				const session = await social.signIn(
-					'facebook',
-					req.body.accessToken,
-					clientInfo(req),
-				);
-				req.actor = session.actor;
-				return session.tokens;
-			},
-		);
-
-		app.post(
 			'/me/link/google',
 			{
 				config: app.authLimit,
@@ -86,27 +56,6 @@ export const socialRoutes =
 			},
 			async (req, reply) => {
 				await social.link(req.user.sub, 'google', req.body.idToken);
-				return reply.code(204).send(null);
-			},
-		);
-
-		app.post(
-			'/me/link/facebook',
-			{
-				config: app.authLimit,
-				onRequest: app.authenticate,
-				schema: {
-					summary: 'Link a Facebook account to the current user',
-					description:
-						'409 PROVIDER_IN_USE when that Facebook account belongs to another user.',
-					tags: ['me'],
-					security,
-					body: FacebookAuthBody,
-					response: { 204: NoContent, ...linkErrors },
-				},
-			},
-			async (req, reply) => {
-				await social.link(req.user.sub, 'facebook', req.body.accessToken);
 				return reply.code(204).send(null);
 			},
 		);

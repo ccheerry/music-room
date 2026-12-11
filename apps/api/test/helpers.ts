@@ -75,7 +75,7 @@ const fakeProfile = async (token: string) => {
 	if (!providerId || name === undefined) throw invalidSocialToken();
 	return { providerId, email: email || null, name };
 };
-export const fakeSocialVerifier: SocialVerifier = { google: fakeProfile, facebook: fakeProfile };
+export const fakeSocialVerifier: SocialVerifier = { google: fakeProfile };
 
 export const PASSWORD = 'abcdef12';
 export const CLIENT = { 'x-platform': 'ios', 'x-device': 'iPhone 15', 'x-app-version': '1.0.0' };

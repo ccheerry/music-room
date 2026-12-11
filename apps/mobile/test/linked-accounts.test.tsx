@@ -25,7 +25,6 @@ describe('LinkedAccountsScreen', () => {
 		globalThis.fetch = jest.fn().mockResolvedValue(reply(200, LINKED));
 		await renderScreen();
 		expect(await screen.findByText('Google: linked')).toBeOnTheScreen();
-		expect(screen.getByText('Facebook: not linked')).toBeOnTheScreen();
 		expect(screen.getByText(/Password: not set/)).toBeOnTheScreen();
 	});
 

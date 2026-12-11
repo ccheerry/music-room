@@ -15,10 +15,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { socialEnabled } from '@/features/social/config';
 import { ProviderButton } from '@/features/social/provider-buttons';
 
-const PROVIDERS: { provider: Provider; name: string }[] = [
-	{ provider: 'google', name: 'Google' },
-	{ provider: 'facebook', name: 'Facebook' },
-];
+const PROVIDERS: { provider: Provider; name: string }[] = [{ provider: 'google', name: 'Google' }];
 
 export default function LinkedAccountsScreen() {
 	const theme = useTheme();

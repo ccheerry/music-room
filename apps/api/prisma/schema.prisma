@@ -49,7 +49,6 @@ enum Plan {
 
 enum Provider {
   google
-  facebook
 }
 
 model SocialAccount {

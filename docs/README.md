@@ -28,7 +28,7 @@ Four extensions are implemented on top of that:
 | Backend | Node.js 22+, Fastify with the zod type provider, Socket.IO, pino | One zod schema validates, serialises and documents each route; Socket.IO gives rooms, acknowledgements and reconnection |
 | API style | REST over JSON for every change, Socket.IO for broadcasts | A single write path to validate, limit, log and document; JSON is native to both sides and to Swagger |
 | Database | PostgreSQL 16 through Prisma | Transactions, unique constraints and row locks solve the concurrency cases; typed queries and migrations |
-| Auth | argon2id, short-lived JWT access tokens, rotating refresh tokens, Google and Facebook verified server-side | Stateless requests, revocable sessions, no provider secret in the app |
+| Auth | argon2id, short-lived JWT access tokens, rotating refresh tokens, Google verified server-side | Stateless requests, revocable sessions, no provider secret in the app |
 | Mail | Nodemailer; Mailpit captures every mail in development | Verification and reset mails can be read locally at `http://localhost:8025` |
 | Music | Deezer public API (30 s previews), always proxied and cached by the backend | Search and playable previews without a paid account; the SDK only plays sound, every rule is ours |
 | Tests | Vitest, socket.io-client, fast-check, jest-expo, Testing Library, Maestro | Unit, integration against a real database, socket, property-based and component tests |
@@ -88,13 +88,11 @@ make install up seed
 | `MAIL_FROM` | Sender of verification and reset mails |
 | `APP_LINK_URL` | Base of the optional link next to the reset code in mails: `musicroom://` for a build, `exp://<lan-ip>:8081/--/` for Expo Go. Empty: `make dev` fills in the Expo Go link with the detected IP, `musicroom://` elsewhere |
 | `GOOGLE_CLIENT_IDS` | Accepted audiences for Google id tokens, comma-separated (web, iOS, Android client ids) |
-| `FACEBOOK_APP_ID` / `FACEBOOK_APP_SECRET` | Facebook token verification |
 | `EXPO_PUBLIC_API_URL` | Backend URL forced into the app. Empty: port 3000 on the machine serving the app |
 | `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` / `_IOS_` / `_ANDROID_` | Google client ids used by the app |
-| `EXPO_PUBLIC_FACEBOOK_APP_ID` | Facebook app id used by the app |
 | `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` | Maps SDK for Android key for the event map; iOS uses Apple Maps and Expo Go ships its own key |
 
-Social login is optional: while the server variables are empty, `/auth/google` and `/auth/facebook` answer `503 SOCIAL_DISABLED`, and the app hides the buttons when its own ids are empty.
+Social login is optional: while the server variables are empty, `/auth/google` answers `503 SOCIAL_DISABLED`, and the app hides the Google button when its own ids are empty.
 
 ## Running
 
@@ -137,7 +135,7 @@ Every feature except three works in Expo Go. Social login and beacon scanning ne
 
 ### Development build
 
-The development build is the app compiled with its own id, `com.ccheerry.musicroom`, and the URL schemes the OAuth providers redirect to (`com.ccheerry.musicroom:/oauthredirect` for Google, `fb<app id>://authorize` for Facebook). The native projects are generated from `apps/mobile/app.json` and `apps/mobile/app.config.ts` and are not committed.
+The development build is the app compiled with its own id, `com.ccheerry.musicroom`, and the URL scheme Google redirects to (`com.ccheerry.musicroom:/oauthredirect`). The native projects are generated from `apps/mobile/app.json` and `apps/mobile/app.config.ts` and are not committed.
 
 - Android: Android SDK with `ANDROID_HOME` set, then `make mobile-android` with a phone in USB debugging or an emulator running. It builds, installs and starts Metro.
 - iOS on macOS: Xcode, then `make mobile-ios` with the iPhone plugged in. A free Apple ID is enough to run it on your own iPhone.
@@ -160,10 +158,9 @@ Registering the build with the providers:
 | Provider | Where | Values |
 |---|---|---|
 | Google | Google Cloud console, *Google Auth Platform → Clients*: one Web, one Android and one iOS client | Android: package `com.ccheerry.musicroom`, SHA-1 of the debug key `5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25`. iOS: bundle id `com.ccheerry.musicroom` |
-| Facebook | Meta for Developers, app with Facebook Login, *Settings → Basic → Add platform* | Android: package `com.ccheerry.musicroom`, class `com.ccheerry.musicroom.MainActivity`, key hash `Xo8WBi6jzSxKDVR4drqm84yr9iU=`. iOS: bundle id `com.ccheerry.musicroom` |
 | Google Maps (optional) | Google Cloud console, enable *Maps SDK for Android*, create an API key restricted to the Android app | Same package and SHA-1 |
 
-The three Google client ids go in `GOOGLE_CLIENT_IDS` (API) and in the matching `EXPO_PUBLIC_GOOGLE_*_CLIENT_ID` (app); the Facebook app id in `FACEBOOK_APP_ID` and `EXPO_PUBLIC_FACEBOOK_APP_ID`, the secret only in `FACEBOOK_APP_SECRET`. Rebuild the app after changing an `EXPO_PUBLIC_` value that ends up in the native config (Facebook id, maps key), or the app icon and splash (`apps/mobile/assets/images`, generated from the SVG sources there). For the browser preview, Google sign-in also needs `http://localhost:8081` in the Web client's authorised JavaScript origins and redirect URIs.
+The three Google client ids go in `GOOGLE_CLIENT_IDS` (API) and in the matching `EXPO_PUBLIC_GOOGLE_*_CLIENT_ID` (app). Rebuild the app after changing an `EXPO_PUBLIC_` value that ends up in the native config (maps key), or the app icon and splash (`apps/mobile/assets/images`, generated from the SVG sources there). For the browser preview, Google sign-in also needs `http://localhost:8081` in the Web client's authorised JavaScript origins and redirect URIs.
 
 ### Make targets
 
@@ -196,7 +193,7 @@ make fclean    # also remove volumes, local images and node_modules
 
 - `make test` runs unit tests, integration tests against a real PostgreSQL (start it with `docker compose up -d postgres`), socket tests and mobile component tests.
 - The API tests never use the development database. They run on `TEST_DATABASE_URL`, by default the same server with `_test` appended to the database name (`musicroom_test`). Every run creates it if needed, applies the migrations and empties it; the runner refuses to start if it points to `DATABASE_URL`.
-- External services are replaced at their boundary in tests: the Deezer HTTP client and the Google / Facebook verifiers.
+- External services are replaced at their boundary in tests: the Deezer HTTP client and the Google verifier.
 - Concurrency is tested explicitly: simultaneous votes from many users, duplicated votes, simultaneous playlist moves, and random operation sequences from several clients (property-based) checking that the playlist order is always consistent.
 - Plans, offline replay and beacons have their own integration tests: gated routes as free and premium users, parallel event creation against the free cap, duplicated and parallel idempotency keys, beacon lookup for owners, guests and strangers.
 - A generated test calls every route as a stranger and expects `401`, `403` or `404`; it fails when a route is added without a rule.

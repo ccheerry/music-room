@@ -23,7 +23,6 @@ const token = (email: string | null = uniqueEmail(), id = randomUUID()) =>
 	`${id}|${email ?? ''}|Social User`;
 
 const google = (idToken: string) => call(t, 'POST', '/auth/google', null, { idToken });
-const facebook = (accessToken: string) => call(t, 'POST', '/auth/facebook', null, { accessToken });
 const me = (user: TestUser) => call(t, 'GET', '/me', user).then((r) => r.json());
 const bearer = (accessToken: string) => ({
 	id: '',
@@ -46,8 +45,8 @@ describe('social sign-in', () => {
 
 	it('logs the same provider account back into the same user', async () => {
 		const tok = token();
-		const first = await me(bearer((await facebook(tok)).json().accessToken));
-		const again = await me(bearer((await facebook(tok)).json().accessToken));
+		const first = await me(bearer((await google(tok)).json().accessToken));
+		const again = await me(bearer((await google(tok)).json().accessToken));
 		expect(again.id).toBe(first.id);
 	});
 
@@ -59,7 +58,7 @@ describe('social sign-in', () => {
 	});
 
 	it('needs an email from the provider to sign up', async () => {
-		const res = await facebook(token(null));
+		const res = await google(token(null));
 		expect(res.statusCode).toBe(400);
 		expect(res.json().error.code).toBe('EMAIL_REQUIRED');
 	});
@@ -88,11 +87,11 @@ describe('linking', () => {
 	it('is idempotent for the same user and refused for another one', async () => {
 		const [a, b] = [await createUser(t), await createUser(t)];
 		const tok = token();
-		await call(t, 'POST', '/me/link/facebook', a, { accessToken: tok });
-		const again = await call(t, 'POST', '/me/link/facebook', a, { accessToken: tok });
+		await call(t, 'POST', '/me/link/google', a, { idToken: tok });
+		const again = await call(t, 'POST', '/me/link/google', a, { idToken: tok });
 		expect(again.statusCode).toBe(204);
 
-		const other = await call(t, 'POST', '/me/link/facebook', b, { accessToken: tok });
+		const other = await call(t, 'POST', '/me/link/google', b, { idToken: tok });
 		expect(other.statusCode).toBe(409);
 		expect(other.json().error.code).toBe('PROVIDER_IN_USE');
 	});
@@ -127,7 +126,7 @@ describe('unlinking', () => {
 
 	it('answers 404 for a provider that is not linked', async () => {
 		const user = await createUser(t);
-		expect((await call(t, 'DELETE', '/me/link/facebook', user)).statusCode).toBe(404);
+		expect((await call(t, 'DELETE', '/me/link/google', user)).statusCode).toBe(404);
 	});
 
 	it('lets a social-only user set a password with forgot-password', async () => {
@@ -158,9 +157,6 @@ describe('social sign-in limits', () => {
 				return codes;
 			};
 			expect(await attempts('/auth/google', { idToken: 'refused' })).toEqual([401, 401, 429]);
-			expect(await attempts('/auth/facebook', { accessToken: 'refused' })).toEqual([
-				401, 401, 429,
-			]);
 			const user = await createUser(limited);
 			const link = [];
 			for (let i = 0; i < 3; i++) {

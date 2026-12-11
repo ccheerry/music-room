@@ -33,7 +33,7 @@ address can be changed from its settings.
 - Defining a **REST + JSON** API and documenting it with **OpenAPI / Swagger**
 - Pushing live state to every client with **Socket.IO** rooms
 - Solving **concurrent votes** and **concurrent reorders** without lost updates
-- Sign-up by email (with validation and password reset), **Google** and **Facebook**
+- Sign-up by email (with validation and password reset) and **Google**
 - Short-lived JWTs with **rotating refresh tokens** and theft detection
 - Per-field profile visibility: public, friends only, private
 - Visibility (public / private) and licenses (everyone / invited / place + time) per service
@@ -54,7 +54,7 @@ address can be changed from its settings.
 | **auth** | Email sign-up | argon2id hashes, 6-digit confirmation code by mail: single use, hashed, 1 hour, burnt after 5 wrong tries |
 | **auth** | Password reset | Always answers `204`, so an address can't be probed; reset revokes every session |
 | **auth** | Sessions | 15-minute access JWT + refresh token rotated on every use; replaying an old one revokes the family |
-| **social** | Google / Facebook | The app gets a provider token, the back-end verifies it with the provider itself; linking never merges accounts silently |
+| **social** | Google | The app gets a provider token, the back-end verifies it with the provider itself; linking never merges accounts silently |
 | **users** | Profile tiers | Public, friends-only and private fields filtered by one `viewProfile` function |
 | **users** | Music preferences | Genres picked from the catalog, shown on the profile |
 | **friends** | Requests | Send, accept, decline, remove; one row per pair |
@@ -215,9 +215,8 @@ refuses to start if a required one is missing.
 | `SMTP_HOST` / `SMTP_PORT` | Mailpit in development |
 | `SMTP_USER` / `SMTP_PASS` | Login for a real SMTP server (optional) |
 | `GOOGLE_CLIENT_IDS` | Accepted audiences for Google id tokens (optional) |
-| `FACEBOOK_APP_ID` / `FACEBOOK_APP_SECRET` | Facebook token verification (optional) |
 | `EXPO_PUBLIC_API_URL` | Back-end URL forced into the app (empty: the machine serving it) |
-| `EXPO_PUBLIC_GOOGLE_*` / `EXPO_PUBLIC_FACEBOOK_APP_ID` | Provider ids used by the app (optional) |
+| `EXPO_PUBLIC_GOOGLE_*` | Google client ids used by the app (optional) |
 
 <br>
 
@@ -255,7 +254,7 @@ music-room/
 │   │   │   └── modules/
 │   │   │       ├── health/               # Liveness and process metrics
 │   │   │       ├── auth/                 # register, login, refresh, mails
-│   │   │       ├── social/               # Google / Facebook sign-in and linking
+│   │   │       ├── social/               # Google sign-in and linking
 │   │   │       ├── me/                   # current user, password
 │   │   │       ├── users/                # profile tiers, search
 │   │   │       ├── friends/              # requests and friendships
@@ -402,7 +401,7 @@ Ideas not implemented:
 - **Back-end**: Node.js ≥ 22, Fastify, zod type provider, Socket.IO
 - **Database**: PostgreSQL 16 through Prisma; raw SQL only for row locks and partial indexes
 - **API**: REST, JSON, `/api/v1`, OpenAPI 3 at `/docs`; errors `{ error: { code, message } }`
-- **Auth**: argon2id, JWT access 15 min, refresh 30 days rotated, Google / Facebook verified server-side
+- **Auth**: argon2id, JWT access 15 min, refresh 30 days rotated, Google verified server-side
 - **Music**: Deezer public API, 30 s previews, cached and throttled
 - **Logs**: pino + `ActionLog` table (user, platform, device, app version, action, status)
 - **Tests**: Vitest, `fastify.inject`, socket.io-client, fast-check, jest-expo, Maestro

@@ -76,8 +76,6 @@ const EnvSchema = z.object({
 						.filter(Boolean)
 				: [],
 		),
-	FACEBOOK_APP_ID: z.string().optional(),
-	FACEBOOK_APP_SECRET: z.string().optional(),
 	// ActionLog rows older than this are deleted by a background job.
 	ACTION_LOG_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
 });

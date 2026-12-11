@@ -114,7 +114,6 @@ example(auth.ChangePasswordBody, { currentPassword: 'musicroom1', newPassword: '
 example(auth.TokenPair, tokens);
 example(auth.MeResponse, me);
 example(social.GoogleAuthBody, { idToken: '<Google id token>' });
-example(social.FacebookAuthBody, { accessToken: '<Facebook access token>' });
 
 example(users.UpdateMeBody, {
 	displayName: 'Alice',

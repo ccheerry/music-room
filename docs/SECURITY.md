@@ -8,7 +8,7 @@ named here is implemented in the code; most are covered by tests in `apps/api/te
 
 - Clients are untrusted: the mobile app, anything that speaks HTTP or Socket.IO to the API.
 - The API is the only component that reads or writes the database and that talks to Deezer,
-  Google, Facebook and the mail server.
+  Google and the mail server.
 - Secrets live in `.env` (git-ignored) and are validated at startup; the API refuses to start
   without them.
 
@@ -28,7 +28,7 @@ named here is implemented in the code; most are covered by tests in `apps/api/te
 |---|---|---|---|
 | Brute force on one account | Account takeover | Login backoff per email and address: after 5 failures in a row from one address, that address is locked for that email, 30 s doubling up to 15 min, also for unknown emails. Failures from elsewhere never lock the owner out, and a password reset lifts every lock of the email. argon2 makes each guess expensive | A distributed attacker gets 5 free tries per address before the backoff, within the per-address budget. The counter is in memory: per API instance, reset on restart |
 | Brute force on mail codes | Verifying or resetting an account without its mailbox | 10^6 values; each code stops working after 5 tries, counted in one conditional update before the comparison so parallel guesses cannot pass the limit; 1 hour lifetime; per-address budget on verify and reset; a reset code is checked before the new password is hashed | Chance of a hit is 5 in a million per code; a new code can be requested 5 times per 15 min per mailbox |
-| Credential stuffing (many emails, one source) | Takeover of accounts with reused passwords | Budget per address on each of login, sign-up, email verification, resend, forgot and reset password, Google and Facebook sign-in and linking (`AUTH_RATE_LIMIT_MAX`, 30 per 15 min and per route) | Distributed sources are not stopped; no breached-password check |
+| Credential stuffing (many emails, one source) | Takeover of accounts with reused passwords | Budget per address on each of login, sign-up, email verification, resend, forgot and reset password, Google sign-in and linking (`AUTH_RATE_LIMIT_MAX`, 30 per 15 min and per route) | Distributed sources are not stopped; no breached-password check |
 | Flooding the API | Slow or unavailable service | Global budget per user, per address when logged out (`RATE_LIMIT_MAX`, 300 per minute); 100 KB body limit; lists paginated (50 per page) or capped (500 rows); at most 200 waiting tracks per event and 500 entries per playlist; the action log is written from a bounded buffer | In-memory counters, per instance. No protection below HTTP (SYN floods, slow connections): that belongs to a reverse proxy |
 | Session theft (stolen access token) | Acting as the user | 15 minute lifetime; never written to disk by the app | Valid until it expires, even after logout |
 | Refresh token replay | Long-lived stolen session | Rotation: a token is spent on use. Presenting a spent token revokes the whole session family. A password reset revokes every session; a password change revokes every session except the one making it, identified by the `sid` of its access token, so a thief using the same platform and device name is logged out too. Logout, reset and change close the sockets of the ended sessions | The thief wins if they use the token before the owner does; the owner is logged out at their next refresh, which exposes the theft. A refresh whose answer is lost on a bad network has the same effect: the user logs in again |
