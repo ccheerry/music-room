@@ -18,7 +18,10 @@ const mockAudio = {
 	}),
 };
 
-jest.mock('expo-audio', () => ({ createAudioPlayer: () => mockAudio }));
+jest.mock('expo-audio', () => ({
+	createAudioPlayer: () => mockAudio,
+	setAudioModeAsync: jest.fn(async () => undefined),
+}));
 jest.mock('@/api/catalog', () => ({ getTrack: jest.fn() }));
 const mockGetTrack = getTrack as jest.MockedFunction<typeof getTrack>;
 

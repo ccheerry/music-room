@@ -5,6 +5,7 @@ import { useSession } from '@/stores/session';
 import { wipeOnSignOut } from '@/stores/wipe-on-sign-out';
 
 jest.mock('expo-audio', () => ({
+	setAudioModeAsync: jest.fn(async () => undefined),
 	createAudioPlayer: () => ({
 		addListener: jest.fn(),
 		replace: jest.fn(),

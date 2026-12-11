@@ -1,5 +1,10 @@
 import type { Track } from '@music-room/shared';
-import { type AudioPlayer, type AudioStatus, createAudioPlayer } from 'expo-audio';
+import {
+	type AudioPlayer,
+	type AudioStatus,
+	createAudioPlayer,
+	setAudioModeAsync,
+} from 'expo-audio';
 import { create } from 'zustand';
 
 import { getTrack } from '@/api/catalog';
@@ -41,6 +46,8 @@ let generation = 0;
 
 function getAudio(set: (s: Partial<PlayerState>) => void): AudioPlayer {
 	if (audio) return audio;
+	// iOS mutes playback under the silent switch unless asked otherwise.
+	void setAudioModeAsync({ playsInSilentMode: true }).catch(() => undefined);
 	audio = createAudioPlayer(null, { updateInterval: 500 });
 	audio.addListener('playbackStatusUpdate', (status: AudioStatus) => {
 		set({

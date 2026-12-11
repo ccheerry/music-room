@@ -13,6 +13,7 @@ jest.mock('expo-secure-store', () => {
 
 // Native audio is not available under Jest; tests that care install their own fake.
 jest.mock('expo-audio', () => ({
+	setAudioModeAsync: jest.fn(async () => undefined),
 	createAudioPlayer: () => ({
 		addListener: jest.fn(),
 		replace: jest.fn(),
