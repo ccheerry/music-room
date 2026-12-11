@@ -26,6 +26,11 @@ export function beaconHandler(lookup = getNearbyEvent, now = Date.now) {
 	};
 }
 
+// The library keeps one native client: destroying it while a new scan starts kills that
+// scan silently, so the app creates it once and only stops scanning.
+let shared: BleManager | null = null;
+const bleManager = () => (shared ??= new BleManager());
+
 async function askPermissions(): Promise<boolean> {
 	const P = PermissionsAndroid.PERMISSIONS;
 	// iBeacons reveal a position: Android only reports them with the location permission.
@@ -53,7 +58,7 @@ export function useBeaconScan(): void {
 
 	useEffect(() => {
 		if (!enabled || !active) return;
-		const manager = new BleManager();
+		const manager = bleManager();
 		const onAdvertisement = beaconHandler();
 		const problem = (text: string | null) => useNearby.setState({ problem: text });
 		let stopped = false;
@@ -84,7 +89,6 @@ export function useBeaconScan(): void {
 			stopped = true;
 			stateSub?.remove();
 			void manager.stopDeviceScan();
-			void manager.destroy();
 		};
 	}, [enabled, active]);
 }

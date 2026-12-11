@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Track } from '@music-room/shared';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react-native';
+import { act, render, screen } from '@testing-library/react-native';
 import { File } from 'expo-file-system';
 
 import { QueryStatus } from '@/components/query-status';
@@ -21,7 +21,8 @@ import {
 	saveCache,
 } from '@/features/offline/persist-cache';
 import { loadFresh, usePlayer } from '@/features/player/player';
-import { ago } from '@/realtime/connection-banner';
+import { ago, ConnectionBanner, OFFLINE_GRACE_MS } from '@/realtime/connection-banner';
+import { useSocketStatus } from '@/realtime/socket';
 import { useSession } from '@/stores/session';
 import { wipeOnSignOut } from '@/stores/wipe-on-sign-out';
 import { reply } from './fixtures';
@@ -216,5 +217,17 @@ describe('offline states', () => {
 		expect(ago(now - 5 * 60_000, now)).toBe('5 min ago');
 		expect(ago(now - 3 * 3600_000, now)).toBe('3 h ago');
 		expect(ago(now - 2 * 24 * 3600_000, now)).toBe('2 days ago');
+	});
+
+	it('waits before saying the connection is down, so the first connect does not flash it', async () => {
+		jest.useFakeTimers();
+		useSocketStatus.setState({ status: 'connecting' });
+		await render(<ConnectionBanner />);
+		expect(screen.queryByText(/Reconnecting/)).toBeNull();
+		await act(async () => jest.advanceTimersByTime(OFFLINE_GRACE_MS));
+		expect(screen.getByText(/Reconnecting/)).toBeOnTheScreen();
+		await act(async () => useSocketStatus.setState({ status: 'online' }));
+		expect(screen.queryByText(/Reconnecting/)).toBeNull();
+		jest.useRealTimers();
 	});
 });

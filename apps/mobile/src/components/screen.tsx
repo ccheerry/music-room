@@ -30,6 +30,8 @@ export function Screen({ children, reorderable, title, action }: ScreenProps) {
 		<Scroll
 			contentInsetAdjustmentBehavior={title ? 'never' : 'automatic'}
 			keyboardShouldPersistTaps="handled"
+			// iOS: inset the page by the keyboard and scroll the focused field into view.
+			automaticallyAdjustKeyboardInsets
 			style={{ backgroundColor: theme.background }}
 			contentContainerStyle={[
 				styles.container,

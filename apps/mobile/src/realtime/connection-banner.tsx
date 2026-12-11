@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
@@ -18,6 +19,18 @@ export function ago(at: number, now = Date.now()): string {
 	return `${days} day${days === 1 ? '' : 's'} ago`;
 }
 
+// How long the connection must stay down before the banner shows: hides the first connect.
+export const OFFLINE_GRACE_MS = 2000;
+
+function useDownForAWhile(down: boolean): boolean {
+	const [shown, setShown] = useState(false);
+	useEffect(() => {
+		const timer = setTimeout(() => setShown(down), down ? OFFLINE_GRACE_MS : 0);
+		return () => clearTimeout(timer);
+	}, [down]);
+	return down && shown;
+}
+
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // Shown in live screens while the realtime connection is down, with when the data shown was
@@ -28,6 +41,7 @@ export function ConnectionBanner({ syncedAt }: { syncedAt?: number }) {
 	const pending = useOutbox((s) => s.ops.length);
 	const failed = useOutbox((s) => s.failed);
 	const dismiss = useOutbox((s) => s.dismiss);
+	const down = useDownForAWhile(status !== 'online');
 
 	if (status === 'online') {
 		if (failed === 0) return null;
@@ -47,6 +61,7 @@ export function ConnectionBanner({ syncedAt }: { syncedAt?: number }) {
 			</Pressable>
 		);
 	}
+	if (!down) return null;
 	const lines = [
 		status === 'connecting' ? 'Reconnecting… changes appear when back online' : 'Offline',
 		syncedAt ? `Last synced ${ago(syncedAt)}` : null,
