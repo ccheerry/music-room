@@ -90,19 +90,19 @@ format: ## Fix formatting with Prettier
 docs: .env $(BUILT) ## Export docs/openapi.json (needs the database up)
 	cd apps/api && $(LOAD_ENV) && npx tsx scripts/export-openapi.ts
 
-mobile: ## Start the Expo dev server for Expo Go (no social login, see docs)
+mobile: packages/shared/dist ## Start the Expo dev server for Expo Go (no social login, see docs)
 	$(ROOT_ENV) && npm -w @music-room/mobile run start
 
-web: ## Build the web app and serve it on http://localhost:8081 (keep 8081 in CORS_ORIGINS)
+web: packages/shared/dist ## Build the web app and serve it on http://localhost:8081 (keep 8081 in CORS_ORIGINS)
 	$(ROOT_ENV) && cd apps/mobile && npx expo export --platform web --output-dir dist && npx expo serve --port 8081
 
-mobile-dev: ## Start the Expo dev server for an installed development build
+mobile-dev: packages/shared/dist ## Start the Expo dev server for an installed development build
 	$(ROOT_ENV) && npm -w @music-room/mobile run start:dev
 
-mobile-android: ## Build and run the development build on an Android device or emulator
+mobile-android: packages/shared/dist ## Build and run the development build on an Android device or emulator
 	$(ROOT_ENV) && cd apps/mobile && npx expo run:android
 
-mobile-ios: ## Build and run the development build on an iPhone or simulator (macOS + Xcode)
+mobile-ios: packages/shared/dist ## Build and run the development build on an iPhone or simulator (macOS + Xcode)
 	$(ROOT_ENV) && cd apps/mobile && npx expo run:ios --device
 
 # LOADTEST_RATE: new users per second at the end of the ramp (each stays about 32 s).
